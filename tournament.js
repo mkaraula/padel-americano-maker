@@ -2,6 +2,18 @@ export const POINT_OPTIONS = [12, 16, 20, 24, 32]
 export const RALLY_SECONDS = 30
 export const BREAK_SECONDS = 90
 
+export function playerLabels(players) {
+  const totals = new Map()
+  const counts = new Map()
+  for (const { name } of players) totals.set(name.trim(), (totals.get(name.trim()) ?? 0) + 1)
+  return new Map(players.map(({ id, name }) => {
+    const label = name.trim() || 'Unnamed player'
+    const number = (counts.get(label) ?? 0) + 1
+    counts.set(label, number)
+    return [id, totals.get(label) > 1 ? label + ' (' + number + ')' : label]
+  }))
+}
+
 export function bookingTime(settings) {
   function toSeconds(time) {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return NaN

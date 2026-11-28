@@ -53,7 +53,9 @@ function showInstructions() {
   if (iOS) {
     steps = 'In Safari, open <strong>Share</strong> and choose <strong>Add to Home Screen</strong>. Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.'
   } else if (/Android/.test(agent)) {
-    steps = 'In Chrome, open the browser menu, then choose <strong>Install and create shortcut</strong> or <strong>Add to Home screen</strong>. Tap <strong>Install</strong> if offered.'
+    steps = /Firefox\//.test(agent)
+      ? 'In Firefox, tap the three-dot menu and choose <strong>Install</strong>. Place the icon on your home screen or tap <strong>Add automatically</strong>.'
+      : 'In Chrome, open the browser menu, then choose <strong>Install and create shortcut</strong> or <strong>Add to Home screen</strong>. Tap <strong>Install</strong> if offered.'
   } else if (macSafari) {
     steps = 'In Safari, open the <strong>File</strong> menu and choose <strong>Add to Dock</strong>.'
   } else {

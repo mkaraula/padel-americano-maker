@@ -187,7 +187,9 @@ h2 { font-size: clamp(1.2rem, 2.7vw, 1.58rem); line-height: 1.2; letter-spacing:
 .status.active, .status.saved { background: var(--paper); color: var(--navy); }
 .status.overrun { background: var(--accent-soft); color: var(--accent); }
 .status.unplayed { background: var(--surface); color: var(--muted); }
-.tabs { display: flex; gap: 1rem; margin-top: 1.25rem; border-bottom: 1px solid var(--line); }
+.workspace-navigation { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .35rem; margin-top: 1.25rem; border-bottom: 1px solid var(--line); }
+.workspace-navigation > .button { margin-bottom: .3rem; padding-inline: .7rem; }
+.tabs { display: flex; gap: clamp(.3rem, 2.5vw, 1rem); }
 .tabs a { display: grid; place-items: center; min-height: 2.8rem; padding-inline: .55rem; border-bottom: 3px solid transparent; color: var(--muted); font-weight: 700; }
 .tabs a[aria-current] { border-bottom-color: var(--accent); color: var(--paper); }
 .panel, .table-panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }

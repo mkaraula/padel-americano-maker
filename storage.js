@@ -27,7 +27,12 @@ export function tournamentStore(storage) {
     if (!raw) return null
     try {
       const tournament = JSON.parse(raw)
-      if (tournament.version === 1 && key === TOURNAMENT_PREFIX + tournament.id) return tournament
+      if (tournament.version === 1 && key === TOURNAMENT_PREFIX + tournament.id) {
+        for (const player of tournament.players) {
+          if (player.gender !== 'woman') player.gender = 'man'
+        }
+        return tournament
+      }
     } catch {
       // A malformed entry cannot be opened. Other tournaments remain available.
     }

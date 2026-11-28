@@ -1,6 +1,6 @@
 import {
   assessRoster, bookingTime, BREAK_SECONDS, firstUnscoredRound, formatClock, generateRotation,
-  getStandings, pointsSuggestion, RALLY_SECONDS, restingPlayers, resultProgress, roundTiming, wholeNumber,
+  getStandings, playerLabels, pointsSuggestion, RALLY_SECONDS, restingPlayers, resultProgress, roundTiming, wholeNumber,
 } from './tournament.js'
 import { createDraft, newId, TOURNAMENT_PREFIX, tournamentStore } from './storage.js'
 import { mountInstallPrompt } from './install.js'
@@ -8,7 +8,7 @@ import { mountInstallPrompt } from './install.js'
 const main = document.querySelector('main')
 const toast = document.querySelector('#toast')
 const dialog = document.querySelector('#confirmation')
-const genderOptions = [['', 'Gender'], ['woman', 'Woman'], ['man', 'Man'], ['other', 'Other']]
+const genderOptions = [['man', 'Male'], ['woman', 'Female']]
 const dayFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 const statusLabels = { draft: 'Draft', active: 'In progress', finished: 'Finished' }
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
@@ -18,17 +18,6 @@ const plural = (count, noun) => count + ' ' + noun + (count === 1 ? '' : 's')
 const routeTo = (id, page) => '#/tournament/' + encodeURIComponent(id) + '/' + page
 const nameOf = tournament => tournament.settings.name.trim() || 'Untitled tournament'
 const displayDate = value => dayFormatter.format(new Date(value.length === 10 ? value + 'T12:00:00' : value))
-const namesOf = tournament => {
-  const totals = new Map()
-  const counts = new Map()
-  for (const { name } of tournament.players) totals.set(name.trim(), (totals.get(name.trim()) ?? 0) + 1)
-  return new Map(tournament.players.map(({ id, name }) => {
-    const label = name.trim() || 'Unnamed player'
-    const number = (counts.get(label) ?? 0) + 1
-    counts.set(label, number)
-    return [id, totals.get(label) > 1 ? label + ' (' + number + ')' : label]
-  }))
-}
 
 let store
 let page = 'library'
@@ -104,12 +93,15 @@ function tournamentHeading(current, title) {
   return `<div class="workspace-heading">
     <p class="eyebrow"><a href="#/">Tournaments</a><span aria-hidden="true">/</span><span class="workspace-name">${escape(tournament.settings.name.trim() || 'New tournament')}</span></p>
     <div class="title-row"><h1>${title}</h1><span class="status ${tournament.status}">${statusLabels[tournament.status]}</span></div>
-    ${tournament.status === 'draft' ? '' : `<nav class="tabs" aria-label="Tournament">
-      ${['Fixtures', 'Standings'].map(label => {
-        const key = label.toLowerCase()
-        return `<a href="${routeTo(tournament.id, key)}"${current === key ? ' aria-current="page"' : ''}>${label}</a>`
-      }).join('')}
-    </nav>`}
+    ${tournament.status === 'draft' ? '' : `<div class="workspace-navigation">
+      <nav class="tabs" aria-label="Tournament">
+        ${['Fixtures', 'Standings'].map(label => {
+          const key = label.toLowerCase()
+          return `<a href="${routeTo(tournament.id, key)}"${current === key ? ' aria-current="page"' : ''}>${label}</a>`
+        }).join('')}
+      </nav>
+      ${button('Export PDF', 'export-pdf')}
+    </div>`}
   </div>`
 }
 
@@ -176,27 +168,24 @@ function setupAnalysis() {
   const { players, settings } = tournament
   const courts = wholeNumber(settings.courts)
   const booking = bookingTime(settings)
-  const missingGenders = settings.restrictTeammates && players.some(player => !player.gender)
   const roster = assessRoster(players, settings.restrictTeammates)
   const key = JSON.stringify([players.map(({ id, gender }) => [id, gender]), courts, settings.restrictTeammates])
   let draw
-  if (courts && roster.capacity && !missingGenders) {
+  if (courts && roster.capacity) {
     if (cachedDraw?.key !== key) cachedDraw = { key, draw: generateRotation(players, courts, settings.restrictTeammates) }
     draw = cachedDraw.draw
   }
   const suggestion = draw && booking ? pointsSuggestion(draw.rounds.length, booking.duration) : null
-  return { courts, booking, missingGenders, roster, draw, suggestion }
+  return { courts, booking, roster, draw, suggestion }
 }
 
 function updateSetupFeedback() {
-  const { booking, missingGenders, roster, draw, suggestion } = setupAnalysis()
+  const { booking, roster, draw, suggestion } = setupAnalysis()
   const rosterFeedback = main.querySelector('#roster-feedback')
-  if (missingGenders) {
-    rosterFeedback.innerHTML = '<p class="hint">Set every player’s gender to apply the teammate restriction.</p>'
-  } else if (tournament.players.length >= 4 && !roster.capacity) {
-    rosterFeedback.innerHTML = '<p class="hint warning">This restriction needs at least two players who can each partner a woman. Turn it off or change the roster to make a legal match.</p>'
+  if (tournament.players.length >= 4 && !roster.capacity) {
+    rosterFeedback.innerHTML = '<p class="hint warning">With this restriction, a legal match requires at least two male players.</p>'
   } else if (roster.capacity && roster.unavailable.length) {
-    const names = namesOf(tournament)
+    const names = playerLabels(tournament.players)
     rosterFeedback.innerHTML = `<details class="hint"><summary>${plural(roster.unavailable.length, 'partnership')} cannot be fielded</summary>
       <p>Each of these teams would leave only women for the opposing team.</p>
       <ul>${roster.unavailable.map(pair => '<li>' + pair.map(id => escape(names.get(id))).join(' + ') + '</li>').join('')}</ul>
@@ -237,7 +226,7 @@ function progressBar(played, total) {
 
 function showFixtures() {
   const current = tournament.rounds[roundIndex]
-  const names = namesOf(tournament)
+  const names = playerLabels(tournament.players)
   const onBreak = restingPlayers(tournament.players, current)
   const { played, total } = resultProgress(tournament)
   const { start, overrun } = roundTiming(bookingTime(tournament.settings), Number(tournament.settings.points), roundIndex)
@@ -302,7 +291,7 @@ function renderMatch(match, names, active) {
 }
 
 function showStandings() {
-  const names = namesOf(tournament)
+  const names = playerLabels(tournament.players)
   const results = getStandings(tournament)
   const { played, total } = resultProgress(tournament)
   const columns = [['#', 'Rank'], ['Player', 'Player'], ['Pts', 'Points'], ['MP', 'Matches played'], ['W', 'Wins'], ['D', 'Draws'], ['L', 'Losses']]
@@ -403,7 +392,7 @@ function setSetting(field, value) {
 
 function generate() {
   const { settings, players } = tournament
-  const { courts, booking, missingGenders, draw, suggestion } = setupAnalysis()
+  const { courts, booking, draw, suggestion } = setupAnalysis()
   const points = wholeNumber(settings.manualPoints ? settings.points : suggestion?.recommended)
   const error = main.querySelector('#setup-error')
   if (!settings.name.trim()) error.textContent = 'Enter a tournament name.'
@@ -411,7 +400,6 @@ function generate() {
   else if (!courts) error.textContent = 'Enter a positive whole number of courts.'
   else if (!booking) error.textContent = 'Enter a booking end time later than the start time.'
   else if (players.length < 4 || players.some(player => !player.name.trim())) error.textContent = 'Enter names for at least four players and fill every player row.'
-  else if (missingGenders) error.textContent = 'Set each player’s gender to apply the teammate restriction.'
   else if (!draw) error.textContent = 'The roster and teammate restriction cannot form a legal doubles match.'
   else if (!points) error.textContent = 'Enter a positive whole number of points per match.'
   else if (saveChange(current => {
@@ -482,6 +470,24 @@ async function handleAction(control) {
     main.querySelector('#match-points').focus()
   } else if (action === 'generate') {
     generate()
+  } else if (action === 'export-pdf') {
+    const saved = store.load(tournament.id)
+    if (!saved?.rounds.length) {
+      notify('Generate fixtures before exporting a PDF.', true)
+      return
+    }
+    control.disabled = true
+    control.textContent = 'Preparing PDF…'
+    try {
+      const { saveTournamentPdf } = await import('./tournament-pdf.js')
+      saveTournamentPdf(saved)
+      notify('Your print sheets are ready.')
+    } catch {
+      notify('The PDF could not be created. Try again.', true)
+    } finally {
+      control.disabled = false
+      control.textContent = 'Export PDF'
+    }
   } else if (action === 'previous' || action === 'next') {
     browseRound(roundIndex + (action === 'next' ? 1 : -1))
   } else if (action === 'edit-score' || action === 'cancel-score') {
@@ -554,7 +560,7 @@ main.addEventListener('submit', event => {
       return
     }
     if (saveChange(current => {
-      current.players.push({ id: newId(), name, gender: '' })
+      current.players.push({ id: newId(), name, gender: 'man' })
       return true
     })) {
       showSetup()

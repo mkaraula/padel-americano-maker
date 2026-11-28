@@ -6,9 +6,11 @@ Booking estimates use 30 seconds per rally and 90 seconds between rounds. The bo
 
 Tournaments are stored in the browser on the current device. Clearing site data removes them.
 
+**Export PDF** on Fixtures or Standings downloads A4 sheets with the saved draw, blank court scores, and a results table to fill in by hand.
+
 ## Run locally
 
-Serve the repository with a static HTTP server, for example `python3 -m http.server 8000`, then visit [localhost:8000](http://localhost:8000). The app has no runtime dependencies or build step.
+Serve the repository with a static HTTP server, for example `python3 -m http.server 8000`, then visit [localhost:8000](http://localhost:8000). The app needs no installation or build step.
 
 Select **Install app** on the Tournaments screen to try the home-screen flow. To test the native install prompt on another device, use an HTTPS address.
 

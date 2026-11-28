@@ -162,6 +162,7 @@ test('versioned tournament entries survive reopening and deletion stays isolated
   second.settings.name = 'Second tournament'
   second.settings.points = '17'
   second.settings.manualPoints = true
+  second.players = [{ id: '1', gender: '' }, { id: '2', gender: 'other' }, { id: '3', gender: 'woman' }]
   const store = tournamentStore(storage)
   store.save(first)
   store.save(second)
@@ -172,5 +173,6 @@ test('versioned tournament entries survive reopening and deletion stays isolated
   reloaded.remove(first.id)
   assert.equal(reloaded.load(first.id), null)
   assert.equal(reloaded.load(second.id).settings.points, '17')
+  assert.deepEqual(reloaded.load(second.id).players.map(player => player.gender), ['man', 'man', 'woman'])
   assert.equal(records.get('other-app-data'), 'keep')
 })

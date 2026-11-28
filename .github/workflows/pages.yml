@@ -26,7 +26,7 @@ jobs:
       - name: Package static site
         run: |
           mkdir _site
-          cp index.html styles.css app.js tournament.js storage.js install.js manifest.webmanifest _site/
+          cp index.html styles.css app.js tournament.js tournament-pdf.js storage.js install.js manifest.webmanifest _site/
           cp -R assets _site/
       - uses: actions/upload-pages-artifact@v5
         with:
