@@ -89,6 +89,39 @@ test('all legal partnerships are covered across court capacities and restricted 
   }
 })
 
+test('a 15-player draw on two courts gives everyone eight matches by round 15 when the roster permits it', () => {
+  const booking = bookingTime({ start: '18:00', end: '21:00' })
+  const points = 20
+  assert.equal(roundTiming(booking, points, 14).overrun, false)
+  assert.equal(roundTiming(booking, points, 15).overrun, true)
+
+  for (const women of [0, 2, 4, 5, 6, 7]) {
+    const players = roster(15, women)
+    const restricted = women > 0
+    const { rounds, partnershipCount } = generateRotation(players, 2, restricted)
+    const counts = new Map(players.map(({ id }) => [id, 0]))
+    const matchResults = {}
+    assert.equal(new Set(partnerships(rounds)).size, partnershipCount)
+    for (const round of rounds.slice(0, 15)) {
+      assert.equal(round.matches.length, 2)
+      const assigned = round.matches.flatMap(match => match.teams.flat())
+      assert.equal(new Set(assigned).size, 8)
+      for (const match of round.matches) {
+        for (const team of match.teams) {
+          assert.ok(team.some(id => players[Number(id) - 1].gender === 'man'))
+        }
+        matchResults[match.id] = 10
+      }
+      for (const player of assigned) counts.set(player, counts.get(player) + 1)
+      assert.ok(Math.max(...counts.values()) - Math.min(...counts.values()) <= 1)
+    }
+
+    const standings = getStandings({ players, settings: { points }, rounds, results: matchResults })
+    assert.equal(Object.keys(matchResults).length, 30)
+    assert.ok(standings.every(player => player.played === 8))
+  }
+})
+
 test('booking suggestions account for parallel matches, exact fits and short bookings', () => {
   const players = roster(8)
   const full = generateRotation(players, 2, false).rounds.length

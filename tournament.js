@@ -73,7 +73,7 @@ export function assessRoster(players, restrictTeammates) {
     }
   }
   const capacity = Math.min(Math.floor(players.length / 4), Math.floor(nonWomen / 2))
-  return { pairs, unavailable, capacity, unrestricted: women.filter(Boolean).length <= 1 }
+  return { pairs, unavailable, capacity, women, unrestricted: women.filter(Boolean).length <= 1 }
 }
 
 function drawHistory(size, previousRounds, indices) {
@@ -134,7 +134,7 @@ function endgameCost(pairs, covered) {
 
   return (first, second) => {
     const next = full & ~((bits.get(first.id) ?? 0) | (bits.get(second.id) ?? 0))
-    return covered[second.id] + cost(next)
+    return covered[first.id] + covered[second.id] + cost(next)
   }
 }
 
@@ -200,12 +200,35 @@ function circleDraw(size, pairs, courts, previousRounds, history) {
   }
 }
 
-function greedyDraw(size, pairs, courts, previousRounds, history, attempt) {
+function evenRoundCount(size, slots) {
+  let divisor = size
+  while (slots) [divisor, slots] = [slots, divisor % slots]
+  return size / divisor
+}
+
+function balanceTargets(appearances, { women, womenCount }, courts) {
+  const totalAfterRound = appearances.reduce((total, played) => total + played, 4 * courts)
+  const average = totalAfterRound / appearances.length
+  const minimum = Math.floor(average)
+  const maximum = Math.ceil(average)
+  const womenAlreadyPlayed = appearances.reduce((total, played, player) => total + (women[player] ? played : 0), 0)
+  const proportionalSpots = Math.round(average * womenCount) - womenAlreadyPlayed
+  const minSpots = Math.max(0, 4 * courts - (appearances.length - womenCount))
+  const maxSpots = Math.min(womenCount, 2 * courts)
+  return {
+    women: Math.max(minSpots, Math.min(maxSpots, proportionalSpots)),
+    priority: appearances.map(played => Number(played < minimum) - Number(played >= maximum)),
+  }
+}
+
+function greedyDraw(size, pairs, courts, previousRounds, history, attempt, balance) {
   const covered = new Uint8Array(pairs.length)
   let remaining = pairs.length
   const rounds = []
   let repeats = 0
   let gaps = 0
+  let earlyImbalance = 0
+  let unusedEarlyCourts = 0
   let consecutiveRests = 0
   let opponentRepeats = 0
 
@@ -216,26 +239,41 @@ function greedyDraw(size, pairs, courts, previousRounds, history, attempt) {
     const maximum = Math.max(...history.appearances)
     const priority = history.appearances.map((played, player) =>
       (maximum - played) * 8 + Math.min(7, roundNumber - history.lastPlayed[player] - 1) * 3)
+    const earlyRound = balance && rounds.length < balance.roundCount
+    const targets = earlyRound && attempt > 0 ? balanceTargets(history.appearances, balance, courts) : null
+    let womenInRound = 0
 
     while (round.length < courts && remaining) {
       const available = pairs.filter(team => !occupied[team.first] && !occupied[team.second])
       const repeatsAfter = remaining <= 14 ? endgameCost(pairs, covered) : () => 0
+      const spotsLeftForWomen = 2 * (courts - round.length - 1)
       let best
       let fewestRepeats = Infinity
       let bestScore = -Infinity
       for (const first of available) {
-        if (covered[first.id]) continue
+        if (covered[first.id] && !targets) continue
         for (const second of available) {
-          if ((!covered[second.id] && first.id >= second.id) || !disjoint(first, second)) continue
+          if (((targets || !covered[second.id]) && first.id >= second.id) || !disjoint(first, second)) continue
           const projectedRepeats = repeatsAfter(first, second)
           if (projectedRepeats > fewestRepeats) continue
           const { first: a, second: b } = first
           const { first: c, second: d } = second
+          const repeatedTeams = covered[first.id] + covered[second.id]
+          let balanceScore = 0
+          if (targets) {
+            const needed = targets.priority[a] + targets.priority[b] + targets.priority[c] + targets.priority[d]
+            // Some attempts allow a repeat-only match if it helps close an early attendance gap.
+            if (repeatedTeams === 2 && (attempt % 2 === 1 || needed <= 0)) continue
+            const womenSelected = womenInRound + Number(balance.women[a]) + Number(balance.women[b])
+              + Number(balance.women[c]) + Number(balance.women[d])
+            const groupGap = Math.max(0, womenSelected - targets.women, targets.women - womenSelected - spotsLeftForWomen)
+            balanceScore = needed * 100 - groupGap * 120
+          }
           const attendance = priority[a] + priority[b] + priority[c] + priority[d]
           const variety = opponentCost(first, second, history.opponents)
           const tie = ((Math.imul(first.id + 1, 2747636419) ^ Math.imul(second.id + 1, 2654435761 + attempt * 701))
             >>> 0) / 4294967296
-          const score = attendance * (attempt % 3 + 1) - covered[second.id] * (14 + attempt * 3)
+          const score = balanceScore + attendance * (attempt % 3 + 1) - repeatedTeams * (14 + attempt * 3)
             - Math.min(variety, 20) * 0.25 + tie * (attempt ? 1.5 : 0.1)
           if (projectedRepeats < fewestRepeats || score > bestScore) {
             fewestRepeats = projectedRepeats
@@ -252,14 +290,23 @@ function greedyDraw(size, pairs, courts, previousRounds, history, attempt) {
         if (!covered[team.id]) remaining--
         else repeats++
         covered[team.id] = 1
+        if (targets) womenInRound += Number(balance.women[team.first]) + Number(balance.women[team.second])
       }
       round.push(best)
+    }
+    if (earlyRound) {
+      if (remaining) unusedEarlyCourts += courts - round.length
+      const average = history.appearances.reduce((sum, played) => sum + played, 0) / size
+      const minimum = Math.floor(average)
+      const maximum = Math.ceil(average)
+      earlyImbalance += history.appearances.reduce((sum, played) =>
+        sum + Math.max(0, minimum - played, played - maximum), 0)
     }
     gaps += Math.max(0, Math.max(...history.appearances) - Math.min(...history.appearances) - 1)
     if (roundNumber > 0) consecutiveRests += history.lastPlayed.filter(last => last < roundNumber - 1).length
     rounds.push(round)
   }
-  return { rounds, quality: [repeats, gaps, consecutiveRests, rounds.length, opponentRepeats] }
+  return { rounds, quality: [unusedEarlyCourts, earlyImbalance, repeats, gaps, consecutiveRests, rounds.length, opponentRepeats] }
 }
 
 function betterDraw(candidate, best) {
@@ -270,7 +317,7 @@ function betterDraw(candidate, best) {
 }
 
 export function generateRotation(players, courtCount, restrictTeammates, previousRounds = []) {
-  const { pairs, capacity, unrestricted, unavailable } = assessRoster(players, restrictTeammates)
+  const { pairs, capacity, unrestricted, unavailable, women } = assessRoster(players, restrictTeammates)
   const courts = Math.min(wholeNumber(courtCount) ?? 0, capacity)
   if (!courts) return { rounds: [], unavailable, partnershipCount: pairs.length }
 
@@ -285,10 +332,15 @@ export function generateRotation(players, courtCount, restrictTeammates, previou
   if (canUseWaves) {
     draw = circleDraw(size, pairs, courts, previousRounds, getHistory())
   } else {
-    let best = greedyDraw(size, pairs, courts, previousRounds, getHistory(), 0)
-    const attempts = size <= 12 ? 12 : 1
+    const womenCount = women.filter(Boolean).length
+    // For restricted multi-court draws, try to balance the first point where equal play is possible.
+    const balance = !unrestricted && courts > 1 && womenCount * 2 <= size
+      ? { women, womenCount, roundCount: evenRoundCount(size, 4 * courts) }
+      : null
+    let best = greedyDraw(size, pairs, courts, previousRounds, getHistory(), 0, balance)
+    const attempts = size <= 12 || (balance && size <= 18) ? 12 : balance && size <= 24 ? 4 : 1
     for (let attempt = 1; attempt < attempts; attempt++) {
-      const candidate = greedyDraw(size, pairs, courts, previousRounds, getHistory(), attempt)
+      const candidate = greedyDraw(size, pairs, courts, previousRounds, getHistory(), attempt, balance)
       if (betterDraw(candidate, best)) best = candidate
     }
     draw = best.rounds
