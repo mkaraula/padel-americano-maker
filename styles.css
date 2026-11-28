@@ -155,7 +155,7 @@ h2 { font-size: clamp(1.2rem, 2.7vw, 1.58rem); line-height: 1.2; letter-spacing:
 .entry-details a { text-decoration: none; }
 .entry-details a:hover { text-decoration: underline; }
 .entry-details p { margin-top: .18rem; font-size: .875rem; }
-.entry-actions { display: flex; gap: .3rem; }
+.entry-actions { display: flex; flex-wrap: wrap; gap: .3rem; }
 .entry-actions .button { min-height: 2.75rem; padding-inline: .7rem; }
 .install-prompt { margin-top: 1rem; }
 .install-card {
@@ -323,7 +323,7 @@ dialog p { margin-block: .6rem 1rem; color: var(--muted); }
   .hero::before { left: 0; background-position: 69% 50%; }
   .hero::after { background: linear-gradient(90deg, #fffcfff5, #fffcffe6 55%, #fffcffb8); }
   .tournament-entry { grid-template-columns: auto minmax(0, 1fr) auto; gap: .55rem; padding: .72rem; }
-  .entry-actions { grid-column: 2 / -1; justify-content: end; }
+  .entry-actions { grid-column: 1 / -1; justify-content: end; }
   .install-card { grid-template-columns: auto minmax(0, 1fr); }
   .install-actions { grid-column: 1 / -1; justify-content: end; }
   tbody th { width: 35%; }

@@ -77,6 +77,7 @@ function showLibrary() {
 function renderEntry(entry) {
   const destination = { draft: 'setup', active: 'fixtures', finished: 'standings' }[entry.status]
   const name = escape(nameOf(entry))
+  const entryId = 'data-id="' + escape(entry.id) + '"'
   return `<li class="tournament-entry">
     <div class="entry-icon" aria-hidden="true"><span class="court-icon"></span></div>
     <div class="entry-details">
@@ -86,7 +87,8 @@ function renderEntry(entry) {
     <span class="status ${entry.status}">${statusLabels[entry.status]}</span>
     <div class="entry-actions">
       <a class="button secondary" href="${routeTo(entry.id, destination)}" aria-label="Open ${name}">Open</a>
-      ${button('Delete', 'delete', 'plain danger', 'data-id="' + escape(entry.id) + '" aria-label="Delete ' + name + '"')}
+      ${entry.players.length ? button('Copy players', 'copy-players', 'secondary', entryId + ' aria-label="Copy players from ' + name + '"') : ''}
+      ${button('Delete', 'delete', 'plain danger', entryId + ' aria-label="Delete ' + name + '"')}
     </div>
   </li>`
 }
@@ -448,9 +450,20 @@ async function handleAction(control) {
   const { action, id, points } = control.dataset
   clearNotice()
 
-  if (action === 'create') {
+  if (action === 'create' || action === 'copy-players') {
     try {
-      const entry = store.save(createDraft())
+      const draft = createDraft()
+      if (action === 'copy-players') {
+        const source = store.load(id)
+        if (!source?.players.length) {
+          showLibrary()
+          main.focus()
+          notify('There are no saved players to copy from this tournament.', true)
+          return
+        }
+        draft.players = source.players.map(({ name, gender }) => ({ id: newId(), name, gender }))
+      }
+      const entry = store.save(draft)
       location.hash = routeTo(entry.id, 'setup')
     } catch {
       notify('A new draft could not be saved. Check that browser storage is available and try again.', true)
