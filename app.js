@@ -3,6 +3,7 @@ import {
   getStandings, pointsSuggestion, RALLY_SECONDS, restingPlayers, resultProgress, roundTiming, wholeNumber,
 } from './tournament.js'
 import { createDraft, newId, TOURNAMENT_PREFIX, tournamentStore } from './storage.js'
+import { mountInstallPrompt } from './install.js'
 
 const main = document.querySelector('main')
 const toast = document.querySelector('#toast')
@@ -61,7 +62,7 @@ function showLibrary() {
         <p class="eyebrow">Padel Americano</p>
         <h1 id="library-title">Your next<br>Americano.</h1>
         <p>Plan your rotation, score every court, and see who comes out on top.</p>
-        ${button('<span aria-hidden="true">+</span> New tournament', 'create', 'lime')}
+        ${button('<span aria-hidden="true">+</span> New tournament', 'create', 'accent')}
       </div>
     </section>
     <section class="library" aria-labelledby="saved-title">
@@ -79,6 +80,7 @@ function showLibrary() {
     <footer class="local-note"><span class="device-icon" aria-hidden="true"></span>
       <p>Tournaments are stored in this browser on this device. Clearing site data removes them.</p>
     </footer>`
+  mountInstallPrompt(main.querySelector(entries.length ? '.local-note' : '.library'))
 }
 
 function renderEntry(entry) {
@@ -327,9 +329,6 @@ function showUnavailable(title, description) {
 
 function render() {
   document.title = tournament ? nameOf(tournament) + ' · Aricano' : 'Aricano · Padel Americano'
-  const navigation = document.querySelector('.nav-link')
-  if (page === 'library') navigation.setAttribute('aria-current', 'page')
-  else navigation.removeAttribute('aria-current')
   if (page === 'library') showLibrary()
   else if (page === 'setup') showSetup()
   else if (page === 'fixtures') showFixtures()

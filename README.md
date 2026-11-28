@@ -10,6 +10,8 @@ Tournaments are stored in the browser on the current device. Clearing site data 
 
 Serve the repository with a static HTTP server, for example `python3 -m http.server 8000`, then visit [localhost:8000](http://localhost:8000). The app has no runtime dependencies or build step.
 
+Select **Install app** on the Tournaments screen to try the home-screen flow. To test the native install prompt on another device, use an HTTPS address.
+
 Run the tournament and storage tests with `node --test` (Node.js 22 or later).
 
 ## GitHub Pages
