@@ -53,7 +53,7 @@ function showLibrary() {
         <p class="eyebrow">Padel Americano</p>
         <h1 id="library-title">Your next<br>Americano.</h1>
         <p>Plan your rotation, score every court, and see who comes out on top.</p>
-        ${button('<span aria-hidden="true">+</span> New tournament', 'create', 'accent')}
+        ${button('<span aria-hidden="true">+</span> New tournament', 'create', 'primary')}
       </div>
     </section>
     <section class="library" aria-labelledby="saved-title">
@@ -269,6 +269,7 @@ function renderMatch(match, names, active) {
   const score = tournament.results[match.id]
   const points = Number(tournament.settings.points)
   const saved = score !== undefined
+  const scoreStyle = saved ? ' class="score-value"' : ''
   const editing = editingMatch === match.id && active
   const team = ids => ids.map(id => '<span>' + escape(names.get(id)) + '</span>').join('')
   return `<article class="match panel" aria-labelledby="court-${match.id}">
@@ -277,14 +278,14 @@ function renderMatch(match, names, active) {
       <span class="status ${saved ? 'saved' : 'unplayed'}">${saved ? 'Saved' : 'Unplayed'}</span>
     </div>
     <div class="scoreboard">
-      <div class="team"><span class="team-tag">Team A</span>${team(a)}<strong>${saved ? score : '–'}</strong></div>
+      <div class="team"><span class="team-tag">Team A</span>${team(a)}<strong${scoreStyle}>${saved ? score : '–'}</strong></div>
       <span class="versus">vs</span>
-      <div class="team"><span class="team-tag">Team B</span>${team(b)}<strong>${saved ? points - score : '–'}</strong></div>
+      <div class="team"><span class="team-tag">Team B</span>${team(b)}<strong${scoreStyle}>${saved ? points - score : '–'}</strong></div>
     </div>
     ${editing ? `<form class="score-form" data-match="${match.id}" novalidate>
       <div class="field-pair">
         <label>Team A points<input name="score" type="text" inputmode="numeric" autocomplete="off" value="${saved ? score : ''}" aria-describedby="score-error"></label>
-        <div class="output-field"><span>Team B points</span><output aria-live="polite">${saved ? points - score : '–'}</output></div>
+        <div class="output-field"><span>Team B points</span><output aria-live="polite"${scoreStyle}>${saved ? points - score : '–'}</output></div>
       </div>
       <p class="score-hint">Enter a whole number from 0 to ${points}.</p>
       <p id="score-error" class="inline-error" role="alert"></p>
@@ -583,7 +584,10 @@ main.addEventListener('input', event => {
   } else if (input.matches('.score-form input')) {
     const points = Number(tournament.settings.points)
     const score = wholeNumber(input.value, 0)
-    input.form.querySelector('output').value = score !== null && score <= points ? points - score : '–'
+    const valid = score !== null && score <= points
+    const output = input.form.querySelector('output')
+    output.value = valid ? points - score : '–'
+    output.classList.toggle('score-value', valid)
     input.form.querySelector('#score-error').textContent = ''
     input.removeAttribute('aria-invalid')
   }

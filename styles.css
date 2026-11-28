@@ -5,7 +5,6 @@
   --accent: #d6f705;
   --accent-hover: #c2df0d;
   --accent-soft: #34482d;
-  --paper-hover: #e4edf6;
   --muted: #b6c9da;
   --surface: #13324e;
   --tint: #1c3d5a;
@@ -97,10 +96,8 @@ p { line-height: 1.55; }
   font-weight: 720;
   line-height: 1.25;
 }
-.primary { background: var(--paper); color: var(--navy); }
-.primary:hover { background: var(--paper-hover); }
-.accent { background: var(--accent); color: var(--navy); }
-.accent:hover { background: var(--accent-hover); }
+.primary { background: var(--accent); color: var(--navy); }
+.primary:hover { background: var(--accent-hover); }
 .secondary { border-color: var(--control-line); background: var(--navy); color: var(--paper); }
 .secondary:hover, .plain:hover, .icon:hover { background: var(--tint); }
 .plain { color: var(--accent); }
@@ -262,10 +259,12 @@ progress::-moz-progress-bar { border-radius: 1rem; background: var(--accent); }
 .score-button { width: 100%; margin-top: .8rem; }
 .score-form { margin-top: .82rem; }
 .score-form output { display: grid; place-items: center start; background: var(--tint); }
+.score-form input[name="score"], .score-value { color: var(--accent); }
 .score-hint, .inline-error { margin-top: .45rem; font-size: .875rem; }
 .score-hint { color: var(--muted); }
 .inline-error { color: var(--accent); }
 .score-actions { display: flex; justify-content: flex-end; gap: .45rem; margin-top: .65rem; }
+.score-actions .plain { color: var(--paper); }
 .break-panel { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .8rem; margin-top: .75rem; padding: .8rem .95rem; border-radius: .75rem; background: var(--tint); }
 .break-panel p { color: var(--muted); font-size: .9rem; }
 .break-panel ul { display: flex; flex-wrap: wrap; gap: .3rem; list-style: none; }
