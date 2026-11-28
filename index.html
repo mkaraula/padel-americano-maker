@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f6f2">
+  <meta name="description" content="Set up a padel Americano tournament, rotate partners, and keep score courtside.">
+  <title>Aricano · Padel Americano</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="wordmark" href="#/" aria-label="Aricano home">
+        <span class="brand-mark" aria-hidden="true"></span> Aricano
+      </a>
+      <a class="nav-link" href="#/">Tournaments</a>
+    </div>
+  </header>
+  <main class="shell main" id="main" tabindex="-1"></main>
+  <div class="toast" id="toast" role="status" aria-atomic="true"></div>
+  <dialog id="confirmation" aria-labelledby="confirmation-title">
+    <form method="dialog">
+      <h2 id="confirmation-title"></h2>
+      <p id="confirmation-detail"></p>
+      <div class="dialog-actions">
+        <button class="button secondary" value="cancel" autofocus>Cancel</button>
+        <button class="button primary" id="confirmation-action" value="confirm"></button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

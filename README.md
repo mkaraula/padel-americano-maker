@@ -1,1 +1,17 @@
-# padel-americano-maker
+# Aricano
+
+Aricano is a mobile-first padel Americano organizer. Add players and courts, generate a rotating doubles draw, save courtside scores, and follow the individual standings.
+
+Booking estimates use 30 seconds per rally and 90 seconds between rounds. The booking start and end are on the same day.
+
+Tournaments are stored in the browser on the current device. Clearing site data removes them.
+
+## Run locally
+
+Serve the repository with a static HTTP server, for example `python3 -m http.server 8000`, then visit [localhost:8000](http://localhost:8000). The app has no runtime dependencies or build step.
+
+Run the tournament and storage tests with `node --test` (Node.js 22 or later).
+
+## GitHub Pages
+
+The Pages workflow tests the tournament logic and publishes the static files from `main`. Set the repository’s Pages publishing source to **GitHub Actions** to enable the workflow.

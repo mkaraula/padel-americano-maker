@@ -1,0 +1,346 @@
+export const POINT_OPTIONS = [12, 16, 20, 24, 32]
+export const RALLY_SECONDS = 30
+export const BREAK_SECONDS = 90
+
+export function bookingTime(settings) {
+  function toSeconds(time) {
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return NaN
+    const [hours, minutes] = time.split(':').map(Number)
+    return hours * 3600 + minutes * 60
+  }
+
+  const start = toSeconds(settings.start)
+  const end = toSeconds(settings.end)
+  return end > start ? { start, end, duration: end - start } : null
+}
+
+export function roundTiming(booking, points, index) {
+  const secondsPerMatch = points * RALLY_SECONDS
+  const start = booking.start + index * (secondsPerMatch + BREAK_SECONDS)
+  return { start, overrun: start + secondsPerMatch > booking.end }
+}
+
+export function formatClock(seconds) {
+  const minutes = Math.round(seconds / 60)
+  const days = Math.floor(minutes / 1440)
+  const hoursLabel = String(Math.floor(minutes / 60) % 24).padStart(2, '0')
+  const minutesLabel = String(minutes % 60).padStart(2, '0')
+  return hoursLabel + ':' + minutesLabel + (days ? ' (+' + days + 'd)' : '')
+}
+
+export function pointsSuggestion(rounds, duration) {
+  const options = POINT_OPTIONS.map(points => {
+    const match = points * RALLY_SECONDS
+    const total = rounds * match + (rounds - 1) * BREAK_SECONDS
+    const fit = Math.min(rounds, Math.floor((duration + BREAK_SECONDS) / (match + BREAK_SECONDS)))
+    return { points, total, fit }
+  })
+  return { options, recommended: options.findLast(option => option.total <= duration)?.points ?? null }
+}
+
+export function wholeNumber(value, minimum = 1) {
+  if (!/^\d+$/.test(String(value))) return null
+  const number = Number(value)
+  return Number.isSafeInteger(number) && number >= minimum ? number : null
+}
+
+export function assessRoster(players, restrictTeammates) {
+  const women = players.map(player => restrictTeammates && player.gender === 'woman')
+  const nonWomen = women.filter(isWoman => !isWoman).length
+  const pairs = []
+  const unavailable = []
+  for (let first = 0; first < players.length; first++) {
+    for (let second = first + 1; second < players.length; second++) {
+      if (women[first] && women[second]) continue
+      const partner = { first, second, id: pairs.length }
+      if (players.length < 4 || nonWomen - Number(!women[first]) - Number(!women[second]) < 1) {
+        unavailable.push([players[first].id, players[second].id])
+      } else {
+        pairs.push(partner)
+      }
+    }
+  }
+  const capacity = Math.min(Math.floor(players.length / 4), Math.floor(nonWomen / 2))
+  return { pairs, unavailable, capacity, unrestricted: women.filter(Boolean).length <= 1 }
+}
+
+function drawHistory(size, previousRounds, indices) {
+  const appearances = Array(size).fill(0)
+  const lastPlayed = Array(size).fill(-1)
+  const opponents = Array.from({ length: size }, () => Array(size).fill(0))
+
+  function record(first, second, round) {
+    for (const player of [...first, ...second]) {
+      appearances[player]++
+      lastPlayed[player] = round
+    }
+    for (const player of first) {
+      for (const opponent of second) {
+        opponents[player][opponent]++
+        opponents[opponent][player]++
+      }
+    }
+  }
+
+  previousRounds.forEach((round, index) => {
+    for (const match of round.matches) {
+      record(match.teams[0].map(id => indices.get(id)), match.teams[1].map(id => indices.get(id)), index)
+    }
+  })
+  return { appearances, lastPlayed, opponents, record }
+}
+
+function opponentCost(first, second, opponents) {
+  return opponents[first.first][second.first] + opponents[first.first][second.second]
+    + opponents[first.second][second.first] + opponents[first.second][second.second]
+}
+
+function disjoint(a, b) {
+  return a.first !== b.first && a.first !== b.second && a.second !== b.first && a.second !== b.second
+}
+
+function endgameCost(pairs, covered) {
+  const unpaired = pairs.filter(team => !covered[team.id])
+  const bits = new Map(unpaired.map((team, index) => [team.id, 1 << index]))
+  const compatible = unpaired.map(team => unpaired.reduce((mask, other) =>
+    disjoint(team, other) ? mask | bits.get(other.id) : mask, 0))
+  const full = (1 << unpaired.length) - 1
+  const memo = new Map([[0, 0]])
+
+  // A team that cannot be matched with another uncovered team costs one repeated partnership.
+  function cost(mask) {
+    if (memo.has(mask)) return memo.get(mask)
+    const first = mask & -mask
+    const rest = mask ^ first
+    let best = 1 + cost(rest)
+    for (let options = rest & compatible[31 - Math.clz32(first)]; options && best; options &= options - 1) {
+      best = Math.min(best, cost(rest ^ (options & -options)))
+    }
+    memo.set(mask, best)
+    return best
+  }
+
+  return (first, second) => {
+    const next = full & ~((bits.get(first.id) ?? 0) | (bits.get(second.id) ?? 0))
+    return covered[second.id] + cost(next)
+  }
+}
+
+function partnerWaves(size, offset, pairs) {
+  const byPlayers = new Map(pairs.map(pair => [pair.first * size + pair.second, pair]))
+  const slots = Array.from({ length: size }, (_, index) => (index + offset) % size)
+  if (size % 2) slots.push(-1)
+  const waves = []
+  for (let wave = 0; wave < slots.length - 1; wave++) {
+    const teams = []
+    for (let index = 0; index < slots.length / 2; index++) {
+      const a = slots[index]
+      const b = slots[slots.length - 1 - index]
+      if (a >= 0 && b >= 0) teams.push(byPlayers.get(Math.min(a, b) * size + Math.max(a, b)))
+    }
+    waves.push(teams)
+    slots.splice(1, 0, slots.pop())
+  }
+  return waves
+}
+
+function circleDraw(size, pairs, courts, previousRounds, history) {
+  const waves = partnerWaves(size, previousRounds.length % size, pairs)
+  const rounds = []
+  while (waves.length) {
+    // With an odd roster, give the bye to a player who has played more and rested least recently.
+    if (size % 2) waves.sort((a, b) => wavePriority(b) - wavePriority(a))
+    const teams = waves.shift()
+    while (teams.length) {
+      const round = []
+      const splitWave = teams.length > courts * 2
+      if (splitWave) teams.sort((a, b) => lastAppearance(a) - lastAppearance(b))
+      while (teams.length && round.length < courts) {
+        const first = teams.shift()
+        let best = 0
+        for (let next = 1; next < teams.length; next++) {
+          const candidate = teams[next]
+          const incumbent = teams[best]
+          const wait = splitWave ? lastAppearance(candidate) - lastAppearance(incumbent) : 0
+          if (wait < 0 || (wait === 0
+            && opponentCost(first, candidate, history.opponents) < opponentCost(first, incumbent, history.opponents))) {
+            best = next
+          }
+        }
+        const [second] = teams.splice(best, 1)
+        history.record([first.first, first.second], [second.first, second.second], previousRounds.length + rounds.length)
+        round.push([first, second])
+      }
+      rounds.push(round)
+    }
+  }
+  return rounds
+
+  function lastAppearance(team) {
+    return history.lastPlayed[team.first] + history.lastPlayed[team.second]
+  }
+
+  function wavePriority(teams) {
+    const playing = new Set(teams.flatMap(team => [team.first, team.second]))
+    const bye = history.appearances.findIndex((_, index) => !playing.has(index))
+    if (bye < 0) return 0
+    return history.appearances[bye] * (size + previousRounds.length + 1) + history.lastPlayed[bye]
+  }
+}
+
+function greedyDraw(size, pairs, courts, previousRounds, history, attempt) {
+  const covered = new Uint8Array(pairs.length)
+  let remaining = pairs.length
+  const rounds = []
+  let repeats = 0
+  let gaps = 0
+  let consecutiveRests = 0
+  let opponentRepeats = 0
+
+  while (remaining) {
+    const roundNumber = previousRounds.length + rounds.length
+    const occupied = new Uint8Array(size)
+    const round = []
+    const maximum = Math.max(...history.appearances)
+    const priority = history.appearances.map((played, player) =>
+      (maximum - played) * 8 + Math.min(7, roundNumber - history.lastPlayed[player] - 1) * 3)
+
+    while (round.length < courts && remaining) {
+      const available = pairs.filter(team => !occupied[team.first] && !occupied[team.second])
+      const repeatsAfter = remaining <= 14 ? endgameCost(pairs, covered) : () => 0
+      let best
+      let fewestRepeats = Infinity
+      let bestScore = -Infinity
+      for (const first of available) {
+        if (covered[first.id]) continue
+        for (const second of available) {
+          if ((!covered[second.id] && first.id >= second.id) || !disjoint(first, second)) continue
+          const projectedRepeats = repeatsAfter(first, second)
+          if (projectedRepeats > fewestRepeats) continue
+          const { first: a, second: b } = first
+          const { first: c, second: d } = second
+          const attendance = priority[a] + priority[b] + priority[c] + priority[d]
+          const variety = opponentCost(first, second, history.opponents)
+          const tie = ((Math.imul(first.id + 1, 2747636419) ^ Math.imul(second.id + 1, 2654435761 + attempt * 701))
+            >>> 0) / 4294967296
+          const score = attendance * (attempt % 3 + 1) - covered[second.id] * (14 + attempt * 3)
+            - Math.min(variety, 20) * 0.25 + tie * (attempt ? 1.5 : 0.1)
+          if (projectedRepeats < fewestRepeats || score > bestScore) {
+            fewestRepeats = projectedRepeats
+            bestScore = score
+            best = [first, second]
+          }
+        }
+      }
+      if (!best) break
+      opponentRepeats += opponentCost(...best, history.opponents)
+      history.record(...best.map(team => [team.first, team.second]), roundNumber)
+      for (const team of best) {
+        occupied[team.first] = occupied[team.second] = 1
+        if (!covered[team.id]) remaining--
+        else repeats++
+        covered[team.id] = 1
+      }
+      round.push(best)
+    }
+    gaps += Math.max(0, Math.max(...history.appearances) - Math.min(...history.appearances) - 1)
+    if (roundNumber > 0) consecutiveRests += history.lastPlayed.filter(last => last < roundNumber - 1).length
+    rounds.push(round)
+  }
+  return { rounds, quality: [repeats, gaps, consecutiveRests, rounds.length, opponentRepeats] }
+}
+
+function betterDraw(candidate, best) {
+  for (let index = 0; index < candidate.quality.length; index++) {
+    if (candidate.quality[index] !== best.quality[index]) return candidate.quality[index] < best.quality[index]
+  }
+  return false
+}
+
+export function generateRotation(players, courtCount, restrictTeammates, previousRounds = []) {
+  const { pairs, capacity, unrestricted, unavailable } = assessRoster(players, restrictTeammates)
+  const courts = Math.min(wholeNumber(courtCount) ?? 0, capacity)
+  if (!courts) return { rounds: [], unavailable, partnershipCount: pairs.length }
+
+  const size = players.length
+  const indices = new Map(players.map((player, index) => [player.id, index]))
+  const getHistory = () => drawHistory(size, previousRounds, indices)
+  const canUseWaves = unrestricted && (
+    (size % 4 === 0 && capacity % courts === 0) || (size % 4 === 1 && courts === capacity)
+  )
+
+  let draw
+  if (canUseWaves) {
+    draw = circleDraw(size, pairs, courts, previousRounds, getHistory())
+  } else {
+    let best = greedyDraw(size, pairs, courts, previousRounds, getHistory(), 0)
+    const attempts = size <= 12 ? 12 : 1
+    for (let attempt = 1; attempt < attempts; attempt++) {
+      const candidate = greedyDraw(size, pairs, courts, previousRounds, getHistory(), attempt)
+      if (betterDraw(candidate, best)) best = candidate
+    }
+    draw = best.rounds
+  }
+
+  const rotation = (previousRounds.at(-1)?.rotation ?? 0) + 1
+  const rounds = draw.map((matches, index) => {
+    const number = previousRounds.length + index + 1
+    return {
+      number,
+      rotation,
+      matches: matches.map((teams, court) => ({
+        id: number + '-' + (court + 1),
+        court: court + 1,
+        teams: teams.map(team => [players[team.first].id, players[team.second].id]),
+      })),
+    }
+  })
+  return { rounds, unavailable, partnershipCount: pairs.length }
+}
+
+export function getStandings(tournament) {
+  const statistics = new Map(tournament.players.map(player => [player.id, {
+    ...player, points: 0, played: 0, wins: 0, draws: 0, losses: 0,
+  }]))
+  for (const round of tournament.rounds) {
+    for (const match of round.matches) {
+      const a = tournament.results[match.id]
+      if (a === undefined) continue
+      const b = Number(tournament.settings.points) - a
+      for (const [team, score, other] of [[match.teams[0], a, b], [match.teams[1], b, a]]) {
+        for (const id of team) {
+          const player = statistics.get(id)
+          player.points += score
+          player.played++
+          if (score > other) player.wins++
+          else if (score < other) player.losses++
+          else player.draws++
+        }
+      }
+    }
+  }
+
+  const sorted = [...statistics.values()].sort((a, b) => b.points - a.points || a.name.localeCompare(b.name))
+  let rank = 1
+  return sorted.map((player, index) => {
+    if (index && player.points !== sorted[index - 1].points) rank = index + 1
+    return { ...player, rank }
+  })
+}
+
+export function firstUnscoredRound(tournament) {
+  const index = tournament.rounds.findIndex(round => round.matches.some(match => tournament.results[match.id] === undefined))
+  return index === -1 ? Math.max(0, tournament.rounds.length - 1) : index
+}
+
+export function resultProgress(tournament) {
+  return {
+    played: Object.keys(tournament.results).length,
+    total: tournament.rounds.reduce((count, round) => count + round.matches.length, 0),
+  }
+}
+
+export function restingPlayers(players, round) {
+  const assigned = new Set(round.matches.flatMap(match => match.teams.flat()))
+  return players.filter(player => !assigned.has(player.id))
+}
