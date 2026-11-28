@@ -10,6 +10,7 @@ const toast = document.querySelector('#toast')
 const dialog = document.querySelector('#confirmation')
 const genderOptions = [['man', 'Male'], ['woman', 'Female']]
 const dayFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+const averageFormatter = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const statusLabels = { draft: 'Draft', active: 'In progress', finished: 'Finished' }
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -23,6 +24,7 @@ let store
 let page = 'library'
 let tournament
 let roundIndex = 0
+let standingsOrder = 'points'
 let editingMatch = null
 let cachedDraw
 let toastTimer
@@ -290,25 +292,43 @@ function renderMatch(match, names, active) {
   </article>`
 }
 
-function showStandings() {
+function standingsTable() {
   const names = playerLabels(tournament.players)
-  const results = getStandings(tournament)
+  const results = getStandings(tournament, standingsOrder)
+  const columns = [
+    ['#', 'Rank'], ['Player', 'Player'], ['Pts', 'Total points', 'points'], ['Avg', 'Average points per match', 'average'],
+    ['MP', 'Matches played'], ['W', 'Wins'], ['D', 'Draws'], ['L', 'Losses'],
+  ]
+  return `<table>
+    <thead><tr>${columns.map(([short, long, metric]) =>
+      `<th scope="col" aria-label="${long}"${metric === standingsOrder ? ' aria-sort="descending"' : ''}>${short}</th>`).join('')}</tr></thead>
+    <tbody>
+      ${results.map(player => `<tr>
+        <td>${player.rank ?? '–'}</td><th scope="row">${escape(names.get(player.id))}</th>
+        <td${standingsOrder === 'points' ? ' class="points-cell"' : ''}>${player.points}</td>
+        <td${standingsOrder === 'average' ? ' class="points-cell"' : ''}>${player.average === null ? '–' : averageFormatter.format(player.average)}</td>
+        <td>${player.played}</td><td>${player.wins}</td><td>${player.draws}</td><td>${player.losses}</td>
+      </tr>`).join('')}
+    </tbody>
+  </table>`
+}
+
+function showStandings() {
   const { played, total } = resultProgress(tournament)
-  const columns = [['#', 'Rank'], ['Player', 'Player'], ['Pts', 'Points'], ['MP', 'Matches played'], ['W', 'Wins'], ['D', 'Draws'], ['L', 'Losses']]
   main.innerHTML = tournamentHeading('standings', tournament.status === 'finished' ? 'Final standings' : 'Standings') + `
-    ${progressBar(played, total)}
+    <div class="standings-toolbar">
+      ${progressBar(played, total)}
+      <label class="standings-sort">Order by
+        <select id="standings-order">
+          <option value="points">Total points</option>
+          <option value="average"${standingsOrder === 'average' ? ' selected' : ''}>Average points</option>
+        </select>
+      </label>
+    </div>
     <section class="table-panel" aria-label="Player standings">
-      <table>
-        <thead><tr>${columns.map(([short, long]) => `<th scope="col" aria-label="${long}">${short}</th>`).join('')}</tr></thead>
-        <tbody>
-          ${results.map(player => `<tr>
-            <td>${player.rank}</td><th scope="row">${escape(names.get(player.id))}</th><td class="points-cell">${player.points}</td>
-            <td>${player.played}</td><td>${player.wins}</td><td>${player.draws}</td><td>${player.losses}</td>
-          </tr>`).join('')}
-        </tbody>
-      </table>
+      ${standingsTable()}
     </section>
-    <p class="table-legend">Pts Points · MP Matches played · W Wins · D Draws · L Losses</p>`
+    <p class="table-legend">Pts Total points · Avg Points per match · MP Matches played · W Wins · D Draws · L Losses</p>`
 }
 
 function showUnavailable(title, description) {
@@ -329,6 +349,7 @@ function openRoute(focus = true) {
   const match = location.hash.match(/^#\/tournament\/([\w-]+)\/(setup|fixtures|standings)$/)
   const isLibrary = ['', '#/', '#main'].includes(location.hash)
   try {
+    if (match?.[1] !== tournament?.id) standingsOrder = 'points'
     tournament = match ? store.load(match[1]) : null
     page = isLibrary ? 'library' : 'missing'
     if (tournament) {
@@ -521,6 +542,12 @@ async function handleAction(control) {
 main.addEventListener('click', event => {
   const control = event.target.closest('[data-action]')
   if (control) handleAction(control).catch(() => notify('This action could not be completed. Try again.', true))
+})
+
+main.addEventListener('change', event => {
+  if (event.target.id !== 'standings-order') return
+  standingsOrder = event.target.value === 'average' ? 'average' : 'points'
+  main.querySelector('.table-panel').innerHTML = standingsTable()
 })
 
 main.addEventListener('input', event => {

@@ -276,7 +276,11 @@ progress::-moz-progress-bar { border-radius: 1rem; background: var(--accent); }
 .round-nav button:last-child { justify-self: end; }
 .fixture-actions { padding-top: .9rem; border-top: 1px solid var(--line); }
 
-.table-panel { overflow: hidden; }
+.standings-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: .55rem .75rem; margin-bottom: .9rem; }
+.standings-toolbar .progress-strip { min-height: 2.8rem; margin-bottom: 0; }
+.standings-toolbar progress { width: clamp(2.5rem, 13vw, 12rem); }
+.standings-sort { width: min(100%, 10.5rem); }
+.table-panel { overflow: auto; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { padding: .75rem clamp(.25rem, 1.7vw, 1.2rem); border-bottom: 1px solid var(--line); text-align: center; }
 thead th { color: var(--paper); background: var(--tint); font-size: .875rem; }
@@ -322,6 +326,7 @@ dialog p { margin-block: .6rem 1rem; color: var(--muted); }
   .entry-actions { grid-column: 2 / -1; justify-content: end; }
   .install-card { grid-template-columns: auto minmax(0, 1fr); }
   .install-actions { grid-column: 1 / -1; justify-content: end; }
+  tbody th { width: 35%; }
 }
 
 @media (max-width: 23rem) {

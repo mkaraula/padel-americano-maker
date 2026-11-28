@@ -310,7 +310,7 @@ export function generateRotation(players, courtCount, restrictTeammates, previou
   return { rounds, unavailable, partnershipCount: pairs.length }
 }
 
-export function getStandings(tournament) {
+export function getStandings(tournament, order = 'points') {
   const statistics = new Map(tournament.players.map(player => [player.id, {
     ...player, points: 0, played: 0, wins: 0, draws: 0, losses: 0,
   }]))
@@ -332,11 +332,15 @@ export function getStandings(tournament) {
     }
   }
 
-  const sorted = [...statistics.values()].sort((a, b) => b.points - a.points || a.name.localeCompare(b.name))
+  const metric = order === 'average' ? 'average' : 'points'
+  const value = player => player[metric] ?? -1
+  const sorted = [...statistics.values()].map(player => ({
+    ...player, average: player.played ? player.points / player.played : null,
+  })).sort((a, b) => value(b) - value(a) || a.name.localeCompare(b.name))
   let rank = 1
   return sorted.map((player, index) => {
-    if (index && player.points !== sorted[index - 1].points) rank = index + 1
-    return { ...player, rank }
+    if (index && value(player) !== value(sorted[index - 1])) rank = index + 1
+    return { ...player, rank: player[metric] === null ? null : rank }
   })
 }
 

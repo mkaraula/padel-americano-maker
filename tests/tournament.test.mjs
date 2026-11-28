@@ -147,6 +147,30 @@ test('saved scores, corrections, ties and a shutout update all standings columns
   for (const invalid of ['', '-1', '1.5', '1e1', ' 1']) assert.equal(wholeNumber(invalid, 0), null)
 })
 
+test('standings default to total points and can rank by average across scored matches', () => {
+  const tournament = {
+    players: roster(9),
+    settings: { points: 24 },
+    rounds: [
+      { matches: [{ id: '1-1', teams: [['1', '2'], ['3', '4']] }] },
+      { matches: [{ id: '2-1', teams: [['1', '2'], ['5', '6']] }] },
+      { matches: [{ id: '3-1', teams: [['3', '4'], ['7', '8']] }] },
+      { matches: [{ id: '4-1', teams: [['5', '9'], ['1', '3']] }] },
+    ],
+    results: { '1-1': 10, '2-1': 10, '3-1': 24 },
+  }
+
+  assert.deepEqual(getStandings(tournament).map(player => player.id), ['3', '4', '1', '2', '5', '6', '7', '8', '9'])
+  const byAverage = getStandings(tournament, 'average')
+  assert.deepEqual(byAverage.map(player => player.id), ['3', '4', '5', '6', '1', '2', '7', '8', '9'])
+  assert.deepEqual(byAverage.map(player => player.average), [19, 19, 14, 14, 10, 10, 0, 0, null])
+  assert.deepEqual(byAverage.map(player => player.rank), [1, 1, 3, 3, 5, 5, 7, 7, null])
+
+  tournament.results['1-1'] = 11
+  const updated = getStandings(tournament, 'average').find(player => player.id === '1')
+  assert.deepEqual([updated.average, updated.played], [10.5, 2])
+})
+
 test('versioned tournament entries survive reopening and deletion stays isolated', () => {
   const records = new Map()
   const storage = {
