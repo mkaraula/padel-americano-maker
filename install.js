@@ -1,3 +1,5 @@
+import { translateMarkup } from './i18n.js'
+
 const dismissalKey = 'aricano:v1:install-dismissed'
 const standalone = matchMedia('(display-mode: standalone)')
 const prompt = document.querySelector('#install-prompt').content.firstElementChild.cloneNode(true)
@@ -5,6 +7,7 @@ const card = prompt.querySelector('.install-card')
 const shortcut = prompt.querySelector('.install-shortcut')
 const help = document.querySelector('#install-help')
 const installButtons = prompt.querySelectorAll('[data-install]')
+let copy
 let browserPrompt
 let installed = false
 let dismissed = false
@@ -22,6 +25,11 @@ function updatePrompt() {
   if (prompt.hidden && prompt.contains(document.activeElement)) {
     document.querySelector('main').focus({ preventScroll: true })
   }
+}
+
+export function translateInstallPrompt(messages) {
+  copy = messages
+  translateMarkup(prompt, copy)
 }
 
 export function mountInstallPrompt(before) {
@@ -51,18 +59,16 @@ function showInstructions() {
   const macSafari = /Macintosh/.test(agent) && /Safari\//.test(agent) && !/Chrome\/|Chromium\/|Edg\//.test(agent)
   let steps
   if (iOS) {
-    steps = 'In Safari, open <strong>Share</strong> and choose <strong>Add to Home Screen</strong>. Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.'
+    steps = copy.installIos
   } else if (/Android/.test(agent)) {
-    steps = /Firefox\//.test(agent)
-      ? 'In Firefox, tap the three-dot menu and choose <strong>Install</strong>. Place the icon on your home screen or tap <strong>Add automatically</strong>.'
-      : 'In Chrome, open the browser menu, then choose <strong>Install and create shortcut</strong> or <strong>Add to Home screen</strong>. Tap <strong>Install</strong> if offered.'
+    steps = /Firefox\//.test(agent) ? copy.installFirefox : copy.installAndroid
   } else if (macSafari) {
-    steps = 'In Safari, open the <strong>File</strong> menu and choose <strong>Add to Dock</strong>.'
+    steps = copy.installSafari
   } else {
-    steps = 'In Chrome, open the browser menu and choose <strong>Cast, save, and share</strong>, then <strong>Install page as app</strong>. You may also see an install button in the address bar.'
+    steps = copy.installDesktop
   }
   help.querySelector('#install-help-title').textContent = !iOS && macSafari
-    ? 'Add Aricano to your Dock' : 'Add Aricano to your home screen'
+    ? copy.installDockTitle : copy.installTitle
   help.querySelector('#install-steps').innerHTML = steps
   help.querySelector('#install-storage').hidden = !(iOS || macSafari)
   help.showModal()

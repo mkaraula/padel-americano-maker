@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0C2742">
-  <meta name="description" content="Set up a padel Americano tournament, rotate partners, and keep score courtside.">
-  <title>Aricano · Padel Americano</title>
+  <meta name="description" content="Plane ein Padel-Americano, wechsle die Teams und erfasse Ergebnisse direkt am Platz.">
+  <title>Marcocano · Padel Americano</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/icon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="./assets/icon-180.png" sizes="180x180">
@@ -13,12 +13,16 @@
   <script type="module" src="./app.js"></script>
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to content</a>
+  <a class="skip-link" href="#main" data-text="skipContent">Zum Inhalt springen</a>
   <header class="topbar">
     <div class="shell topbar-inner">
-      <a class="wordmark" href="#/" aria-label="Aricano home">
-        <img class="brand-mark" src="./assets/icon-192.png" width="29" height="29" alt=""> Aricano
+      <a class="wordmark" href="#/" aria-label="Marcocano – Startseite" data-label="home">
+        <img class="brand-mark" src="./assets/icon-192.png" width="29" height="29" alt=""> Marcocano
       </a>
+      <select id="language" aria-label="Sprache" data-label="language">
+        <option value="de" lang="de">Deutsch</option>
+        <option value="en" lang="en">English</option>
+      </select>
     </div>
   </header>
   <main class="shell main" id="main" tabindex="-1"></main>
@@ -27,23 +31,23 @@
       <section class="install-card" aria-labelledby="install-title">
         <img class="install-icon" src="./assets/icon-192.png" width="48" height="48" alt="">
         <div>
-          <h2 id="install-title">Add Aricano to your home screen</h2>
-          <p>Open your tournaments with one tap.</p>
+          <h2 id="install-title" data-text="installTitle">Marcocano zum Startbildschirm hinzufügen</h2>
+          <p data-text="installIntro">Öffne deine Turniere mit einem Fingertipp.</p>
         </div>
         <div class="install-actions">
-          <button type="button" class="button primary" data-install>Install app</button>
-          <button type="button" class="button plain" data-dismiss>Later</button>
+          <button type="button" class="button primary" data-install data-text="installApp">App installieren</button>
+          <button type="button" class="button plain" data-dismiss data-text="later">Später</button>
         </div>
       </section>
-      <button type="button" class="button plain install-shortcut" data-install hidden>Add to home screen</button>
+      <button type="button" class="button plain install-shortcut" data-install data-text="installShortcut" hidden>Zum Startbildschirm hinzufügen</button>
     </div>
   </template>
   <dialog id="install-help" aria-labelledby="install-help-title" aria-describedby="install-steps">
     <form method="dialog">
-      <h2 id="install-help-title">Add Aricano to your home screen</h2>
+      <h2 id="install-help-title"></h2>
       <p id="install-steps"></p>
-      <p id="install-storage" hidden>Tournaments you create in Safari stay in Safari. The installed app has its own tournament library.</p>
-      <div class="dialog-actions"><button class="button primary" autofocus>Done</button></div>
+      <p id="install-storage" data-text="installStorage" hidden>Turniere, die du in Safari erstellst, bleiben in Safari. Die installierte App hat ihre eigene Turnierliste.</p>
+      <div class="dialog-actions"><button class="button primary" autofocus data-text="done">Fertig</button></div>
     </form>
   </dialog>
   <div class="toast" id="toast" role="status" aria-atomic="true"></div>
@@ -52,7 +56,7 @@
       <h2 id="confirmation-title"></h2>
       <p id="confirmation-detail"></p>
       <div class="dialog-actions">
-        <button class="button secondary" value="cancel" autofocus>Cancel</button>
+        <button class="button secondary" value="cancel" autofocus data-text="cancel">Abbrechen</button>
         <button class="button primary" id="confirmation-action" value="confirm"></button>
       </div>
     </form>

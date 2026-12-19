@@ -1,4 +1,5 @@
 import './assets/vendor/jspdf.umd.min.js'
+import { textFor } from './i18n.js'
 import { bookingTime, formatClock, playerLabels, restingPlayers, roundTiming } from './tournament.js'
 
 const MARGIN = 12
@@ -120,20 +121,19 @@ function textPainter(doc) {
   return { label, print, text }
 }
 
-export function createTournamentPdf(tournament) {
+export function createTournamentPdf(tournament, language = 'en') {
   const { jsPDF } = globalThis.jspdf
   const doc = new jsPDF({ format: 'a4', unit: 'mm', compress: true })
   const { label, print, text } = textPainter(doc)
   const { settings, players, rounds } = tournament
-  const name = cleanText(settings.name) || 'Aricano tournament'
-  const names = playerLabels(players)
+  const copy = textFor(language)
+  const name = cleanText(settings.name) || copy.untitledTournament
+  const names = playerLabels(players, copy.unnamedPlayer)
   const booking = bookingTime(settings)
   const title = label(name, WIDTH, 21, 2, true)
-  const instructions = {
-    Fixtures: 'Write each team score in the boxes. The scores add up to ' + settings.points + ' points.',
-    Results: "Add up each player's points from the matches played. Players tied on points share a rank.",
-  }
-  doc.setProperties({ title: name + ' - Tournament print sheets', creator: 'Aricano' })
+  const date = settings.date || tournament.createdAt.slice(0, 10)
+  const displayDate = language === 'de' ? date.split('-').reverse().join('.') : date
+  doc.setProperties({ title: name + ' - ' + copy.pdfTitle, creator: 'Marcocano' })
   doc.setTextColor(20)
   doc.setDrawColor(110)
   doc.setLineWidth(.2)
@@ -142,17 +142,16 @@ export function createTournamentPdf(tournament) {
   let y
   let contentTop
 
-  function beginPage(section) {
+  function beginPage(section, instructions) {
     if (started) doc.addPage()
     started = true
-    text('ARICANO', MARGIN, 11, 9, true)
-    text(section.toUpperCase(), RIGHT, 11, 9, true, 'right')
+    text('MARCOCANO', MARGIN, 11, 9, true)
+    text(section.toLocaleUpperCase(language), RIGHT, 11, 9, true, 'right')
     print(title, MARGIN, 17)
     y = 17 + title.height + 2
-    const date = settings.date || tournament.createdAt.slice(0, 10)
-    text(date + '  |  ' + settings.start + '-' + settings.end + '  |  '
-      + players.length + ' players  |  ' + settings.points + ' points per match', MARGIN, y)
-    text(instructions[section], MARGIN, y + 5.5)
+    text(displayDate + '  |  ' + settings.start + '-' + settings.end + '  |  '
+      + copy.playerCount(players.length) + '  |  ' + copy.pdfPoints(settings.points), MARGIN, y)
+    text(instructions, MARGIN, y + 5.5)
     y += 13
     contentTop = y
   }
@@ -176,20 +175,24 @@ export function createTournamentPdf(tournament) {
   }
 
   function roundHeader(round, timing, continued) {
-    text('Round ' + round.number + (continued ? ' (continued)' : ''), MARGIN, y, 12, true)
-    const note = (round.rotation > 1 ? 'Rotation ' + round.rotation + '  |  ' : '')
-      + 'Est. ' + formatClock(timing.start) + (timing.overrun ? '  |  Past booking end' : '')
+    text(copy.round(round.number) + (continued ? copy.pdfContinued : ''), MARGIN, y, 12, true)
+    const note = (round.rotation > 1 ? copy.pdfRotation(round.rotation) + '  |  ' : '')
+      + copy.pdfEstimate + formatClock(timing.start, copy.daySuffix) + (timing.overrun ? '  |  ' + copy.pastBookingEnd : '')
     text(note, RIGHT, y + .5, 9, false, 'right')
     y += ROUND_HEADER
-    tableHeader(FIXTURE_COLUMNS, ['Court', 'Team A', 'A score', 'B score', 'Team B'], [1, 4])
+    tableHeader(FIXTURE_COLUMNS, copy.pdfFixtureColumns, [1, 4])
   }
 
-  beginPage('Fixtures')
+  function fixturesPage() {
+    beginPage(copy.fixtures, copy.pdfFixturesInstructions(settings.points))
+  }
+
+  fixturesPage()
   rounds.forEach((round, index) => {
     const timing = roundTiming(booking, Number(settings.points), index)
     const resting = restingPlayers(players, round)
     const breakNote = resting.length
-      ? label('On break   |   ' + resting.map(player => names.get(player.id)).join(', '), WIDTH, 9, 5)
+      ? label(copy.onBreak + '   |   ' + resting.map(player => names.get(player.id)).join(', '), WIDTH, 9, 5)
       : null
     const breakSpace = breakNote ? breakNote.height + 2 : 0
     const rows = round.matches.map(match => {
@@ -203,12 +206,12 @@ export function createTournamentPdf(tournament) {
     const roundSpace = headerSpace + rows.reduce((total, row) => total + row.height, 0) + breakSpace
     const firstRowSpace = headerSpace + rows[0].height + (rows.length === 1 ? breakSpace : 0)
     if ((roundSpace <= BOTTOM - contentTop && y + roundSpace > BOTTOM) || y + firstRowSpace > BOTTOM) {
-      beginPage('Fixtures')
+      fixturesPage()
     }
     roundHeader(round, timing, false)
     rows.forEach(({ court, teams, height }, rowIndex) => {
       if (y + height + (rowIndex === rows.length - 1 ? breakSpace : 0) > BOTTOM) {
-        beginPage('Fixtures')
+        fixturesPage()
         roundHeader(round, timing, true)
       }
       cells(FIXTURE_COLUMNS, height, (x, column, width) => {
@@ -225,12 +228,12 @@ export function createTournamentPdf(tournament) {
   })
 
   function resultsHeader() {
-    beginPage('Results')
-    tableHeader(RESULT_COLUMNS, ['Rank', 'Player', 'Points', 'Played', 'Wins', 'Draws', 'Losses'], [1])
+    beginPage(copy.pdfResults, copy.pdfResultsInstructions)
+    tableHeader(RESULT_COLUMNS, copy.pdfResultColumns, [1])
   }
 
   resultsHeader()
-  for (const player of [...names.values()].sort((a, b) => a.localeCompare(b))) {
+  for (const player of [...names.values()].sort((a, b) => a.localeCompare(b, language))) {
     const entry = label(player, RESULT_COLUMNS[1] - ROW_PADDING * 2, 11, 3)
     const height = Math.max(12, entry.height + ROW_PADDING * 2)
     if (y + height > BOTTOM) resultsHeader()
@@ -247,8 +250,8 @@ export function createTournamentPdf(tournament) {
   return doc
 }
 
-export function saveTournamentPdf(tournament) {
+export function saveTournamentPdf(tournament, language = 'en') {
   const name = cleanText(tournament.settings.name).replace(/[<>:"/\\|?*]/g, '-')
-    .slice(0, 100).replace(/[. ]+$/, '') || 'Aricano'
-  createTournamentPdf(tournament).save(name + ' - print sheets.pdf')
+    .slice(0, 100).replace(/[. ]+$/, '') || 'Marcocano'
+  createTournamentPdf(tournament, language).save(name + ' - ' + textFor(language).pdfFilename + '.pdf')
 }

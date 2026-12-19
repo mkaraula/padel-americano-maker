@@ -1,4 +1,4 @@
-# Aricano — padel Americano tournament planner
+# Marcocano — padel Americano tournament planner
 
 Build a mobile-first static site for one organizer to run a tournament on their phone. The main flow is **Saved tournaments → Setup → Fixtures → Standings**. The organizer can return to any tournament saved in the same browser.
 

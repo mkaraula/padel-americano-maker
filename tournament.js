@@ -2,12 +2,12 @@ export const POINT_OPTIONS = [12, 16, 20, 24, 32]
 export const RALLY_SECONDS = 30
 export const BREAK_SECONDS = 90
 
-export function playerLabels(players) {
+export function playerLabels(players, unnamedPlayer = 'Unnamed player') {
   const totals = new Map()
   const counts = new Map()
   for (const { name } of players) totals.set(name.trim(), (totals.get(name.trim()) ?? 0) + 1)
   return new Map(players.map(({ id, name }) => {
-    const label = name.trim() || 'Unnamed player'
+    const label = name.trim() || unnamedPlayer
     const number = (counts.get(label) ?? 0) + 1
     counts.set(label, number)
     return [id, totals.get(label) > 1 ? label + ' (' + number + ')' : label]
@@ -32,12 +32,12 @@ export function roundTiming(booking, points, index) {
   return { start, overrun: start + secondsPerMatch > booking.end }
 }
 
-export function formatClock(seconds) {
+export function formatClock(seconds, daySuffix = 'd') {
   const minutes = Math.round(seconds / 60)
   const days = Math.floor(minutes / 1440)
   const hoursLabel = String(Math.floor(minutes / 60) % 24).padStart(2, '0')
   const minutesLabel = String(minutes % 60).padStart(2, '0')
-  return hoursLabel + ':' + minutesLabel + (days ? ' (+' + days + 'd)' : '')
+  return hoursLabel + ':' + minutesLabel + (days ? ' (+' + days + daySuffix + ')' : '')
 }
 
 export function pointsSuggestion(rounds, duration) {
