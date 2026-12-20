@@ -44,7 +44,8 @@ p { line-height: 1.55; }
 }
 .skip-link:focus { transform: none; }
 .topbar { border-bottom: 1px solid var(--line); background: var(--navy); }
-.topbar-inner { display: flex; align-items: center; min-height: 4.35rem; }
+.topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 4.35rem; }
+.topbar select { width: auto; }
 .wordmark { display: inline-flex; align-items: center; gap: .64rem; font-family: var(--display-font); font-weight: 800; font-size: 1.42rem; letter-spacing: -.05em; text-decoration: none; }
 .brand-mark { display: block; width: 1.8rem; height: 1.8rem; border-radius: .52rem; }
 .main { padding-block: clamp(1.1rem, 3.4vw, 2.5rem) 2.4rem; }

@@ -1,6 +1,8 @@
-# Aricano
+# Marcocano
 
-Aricano is a mobile-first padel Americano organizer. Add players and courts, generate a rotating doubles draw, save courtside scores, and follow the individual standings.
+Marcocano is a mobile-first padel Americano organizer. Add players and courts, generate a rotating doubles draw, save courtside scores, and follow the individual standings.
+
+The app opens in German by default. Use the language selector in the header to switch to English. The app remembers your choice in this browser.
 
 Booking estimates use 30 seconds per rally and 90 seconds between rounds. The booking start and end are on the same day.
 
@@ -17,5 +19,7 @@ Select **Install app** on the Tournaments screen to try the home-screen flow. To
 Run the tournament and storage tests with `node --test` (Node.js 22 or later).
 
 ## GitHub Pages
+
+The project will be available at [mkaraula.github.io/marcocano/](https://mkaraula.github.io/marcocano/) after the GitHub repository is renamed to `marcocano`.
 
 The Pages workflow tests the tournament logic and publishes the static files from `main`. Set the repository’s Pages publishing source to **GitHub Actions** to enable the workflow.

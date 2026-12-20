@@ -1,8 +1,8 @@
 {
-  "name": "Aricano",
-  "short_name": "Aricano",
-  "description": "Plan a padel Americano, rotate partners, and keep score courtside.",
-  "lang": "en",
+  "name": "Marcocano",
+  "short_name": "Marcocano",
+  "description": "Plane ein Padel-Americano, wechsle die Teams und erfasse Ergebnisse direkt am Platz.",
+  "lang": "de",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -3,23 +3,27 @@ import {
   getStandings, playerLabels, pointsSuggestion, RALLY_SECONDS, restingPlayers, resultProgress, roundTiming, wholeNumber,
 } from './tournament.js'
 import { createDraft, newId, TOURNAMENT_PREFIX, tournamentStore } from './storage.js'
-import { mountInstallPrompt } from './install.js'
+import { mountInstallPrompt, translateInstallPrompt } from './install.js'
+import { DEFAULT_LANGUAGE, textFor, translateMarkup } from './i18n.js'
 
 const main = document.querySelector('main')
 const toast = document.querySelector('#toast')
 const dialog = document.querySelector('#confirmation')
-const genderOptions = [['man', 'Male'], ['woman', 'Female']]
-const dayFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
-const averageFormatter = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const statusLabels = { draft: 'Draft', active: 'In progress', finished: 'Finished' }
+const languagePicker = document.querySelector('#language')
+const languageKey = 'marcocano:language'
+const brandTitle = 'Marcocano · Padel Americano'
+const genderOptions = ['man', 'woman']
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[character])
-const plural = (count, noun) => count + ' ' + noun + (count === 1 ? '' : 's')
 const routeTo = (id, page) => '#/tournament/' + encodeURIComponent(id) + '/' + page
-const nameOf = tournament => tournament.settings.name.trim() || 'Untitled tournament'
+const nameOf = tournament => tournament.settings.name.trim() || copy.untitledTournament
 const displayDate = value => dayFormatter.format(new Date(value.length === 10 ? value + 'T12:00:00' : value))
 
+let language = DEFAULT_LANGUAGE
+let copy
+let dayFormatter
+let averageFormatter
 let store
 let page = 'library'
 let tournament
@@ -51,25 +55,25 @@ function showLibrary() {
     <section class="hero" aria-labelledby="library-title">
       <div class="hero-content">
         <p class="eyebrow">Padel Americano</p>
-        <h1 id="library-title">Your next<br>Americano.</h1>
-        <p>Plan your rotation, score every court, and see who comes out on top.</p>
-        ${button('<span aria-hidden="true">+</span> New tournament', 'create', 'primary')}
+        <h1 id="library-title">${copy.heroTitle}</h1>
+        <p>${copy.heroIntro}</p>
+        ${button('<span aria-hidden="true">+</span> ' + copy.newTournament, 'create', 'primary')}
       </div>
     </section>
     <section class="library" aria-labelledby="saved-title">
       <div class="section-heading">
-        <h2 id="saved-title">Saved tournaments</h2>
+        <h2 id="saved-title">${copy.savedTournaments}</h2>
         <span class="count">${entries.length}</span>
       </div>
       ${entries.length ? '<ul class="tournament-list">' + entries.map(renderEntry).join('') + '</ul>' : `
         <div class="empty-state">
           <span class="court-icon" aria-hidden="true"></span>
-          <h3>No tournaments yet</h3>
-          <p>Create a tournament to get your first draw going.</p>
+          <h3>${copy.noTournaments}</h3>
+          <p>${copy.createFirstDraw}</p>
         </div>`}
     </section>
     <footer class="local-note"><span class="device-icon" aria-hidden="true"></span>
-      <p>Tournaments are stored in this browser on this device. Clearing site data removes them.</p>
+      <p>${copy.localStorageNote}</p>
     </footer>`
   mountInstallPrompt(main.querySelector(entries.length ? '.local-note' : '.library'))
 }
@@ -82,29 +86,28 @@ function renderEntry(entry) {
     <div class="entry-icon" aria-hidden="true"><span class="court-icon"></span></div>
     <div class="entry-details">
       <h3><a href="${routeTo(entry.id, destination)}">${name}</a></h3>
-      <p><time>${escape(displayDate(entry.settings.date || entry.createdAt))}</time> · ${plural(entry.players.length, 'player')}</p>
+      <p><time>${escape(displayDate(entry.settings.date || entry.createdAt))}</time> · ${copy.playerCount(entry.players.length)}</p>
     </div>
-    <span class="status ${entry.status}">${statusLabels[entry.status]}</span>
+    <span class="status ${entry.status}">${copy[entry.status]}</span>
     <div class="entry-actions">
-      <a class="button secondary" href="${routeTo(entry.id, destination)}" aria-label="Open ${name}">Open</a>
-      ${entry.players.length ? button('Copy players', 'copy-players', 'secondary', entryId + ' aria-label="Copy players from ' + name + '"') : ''}
-      ${button('Delete', 'delete', 'plain danger', entryId + ' aria-label="Delete ' + name + '"')}
+      <a class="button secondary" href="${routeTo(entry.id, destination)}" aria-label="${copy.openTournament(name)}">${copy.open}</a>
+      ${entry.players.length ? button(copy.copyPlayers, 'copy-players', 'secondary', entryId + ' aria-label="' + copy.copyFrom(name) + '"') : ''}
+      ${button(copy.delete, 'delete', 'plain danger', entryId + ' aria-label="' + copy.deleteEntry(name) + '"')}
     </div>
   </li>`
 }
 
 function tournamentHeading(current, title) {
   return `<div class="workspace-heading">
-    <p class="eyebrow"><a href="#/">Tournaments</a><span aria-hidden="true">/</span><span class="workspace-name">${escape(tournament.settings.name.trim() || 'New tournament')}</span></p>
-    <div class="title-row"><h1>${title}</h1><span class="status ${tournament.status}">${statusLabels[tournament.status]}</span></div>
+    <p class="eyebrow"><a href="#/">${copy.tournaments}</a><span aria-hidden="true">/</span><span class="workspace-name">${escape(tournament.settings.name.trim() || copy.newTournament)}</span></p>
+    <div class="title-row"><h1>${title}</h1><span class="status ${tournament.status}">${copy[tournament.status]}</span></div>
     ${tournament.status === 'draft' ? '' : `<div class="workspace-navigation">
-      <nav class="tabs" aria-label="Tournament">
-        ${['Fixtures', 'Standings'].map(label => {
-          const key = label.toLowerCase()
-          return `<a href="${routeTo(tournament.id, key)}"${current === key ? ' aria-current="page"' : ''}>${label}</a>`
-        }).join('')}
+      <nav class="tabs" aria-label="${copy.tournament}">
+        ${['fixtures', 'standings'].map(key =>
+          `<a href="${routeTo(tournament.id, key)}"${current === key ? ' aria-current="page"' : ''}>${copy[key]}</a>`
+        ).join('')}
       </nav>
-      ${button('Export PDF', 'export-pdf')}
+      ${button(copy.exportPdf, 'export-pdf')}
     </div>`}
   </div>`
 }
@@ -112,58 +115,58 @@ function tournamentHeading(current, title) {
 function renderPlayer(player, index) {
   const name = escape(player.name)
   return `<li class="player-row" data-player="${escape(player.id)}">
-    <input class="player-name" aria-label="Player ${index + 1} name" data-player-field="name" value="${name}" placeholder="Player name" autocomplete="off">
-    <select aria-label="Gender for player ${index + 1}" data-player-field="gender">
-      ${genderOptions.map(([value, label]) => `<option value="${value}"${player.gender === value ? ' selected' : ''}>${label}</option>`).join('')}
+    <input class="player-name" aria-label="${copy.playerNameLabel(index + 1)}" data-player-field="name" value="${name}" placeholder="${copy.playerName}" autocomplete="off">
+    <select aria-label="${copy.playerGender(index + 1)}" data-player-field="gender">
+      ${genderOptions.map(value => `<option value="${value}"${player.gender === value ? ' selected' : ''}>${copy[value]}</option>`).join('')}
     </select>
-    ${button('<span aria-hidden="true">×</span>', 'remove-player', 'icon', 'aria-label="Remove player ' + (index + 1) + '"')}
+    ${button('<span aria-hidden="true">×</span>', 'remove-player', 'icon', 'aria-label="' + copy.removePlayer(index + 1) + '"')}
   </li>`
 }
 
 function showSetup() {
   const settings = tournament.settings
-  main.innerHTML = tournamentHeading('setup', 'Tournament setup') + `
+  main.innerHTML = tournamentHeading('setup', copy.setup) + `
     <div class="setup-grid">
       <section class="panel">
-        <h2>Tournament details</h2>
+        <h2>${copy.tournamentDetails}</h2>
         <div class="fields">
-          <label>Tournament name<input id="tournament-name" data-setting="name" value="${escape(settings.name)}" placeholder="Friday Americano" autocomplete="off"></label>
+          <label>${copy.tournamentName}<input id="tournament-name" data-setting="name" value="${escape(settings.name)}" placeholder="${copy.exampleName}" autocomplete="off"></label>
           <div class="field-pair">
-            <label>Booking date<input type="date" data-setting="date" value="${escape(settings.date)}"></label>
-            <label>Courts<input type="number" inputmode="numeric" min="1" step="1" data-setting="courts" value="${escape(settings.courts)}"></label>
+            <label>${copy.bookingDate}<input type="date" data-setting="date" value="${escape(settings.date)}"></label>
+            <label>${copy.courts}<input type="number" inputmode="numeric" min="1" step="1" data-setting="courts" value="${escape(settings.courts)}"></label>
           </div>
           <div class="field-pair">
-            <label>Booking start<input type="time" data-setting="start" value="${escape(settings.start)}"></label>
-            <label>Booking end<input type="time" data-setting="end" value="${escape(settings.end)}"></label>
+            <label>${copy.bookingStart}<input type="time" data-setting="start" value="${escape(settings.start)}"></label>
+            <label>${copy.bookingEnd}<input type="time" data-setting="end" value="${escape(settings.end)}"></label>
           </div>
           <label class="check-row">
             <input type="checkbox" data-setting="restrictTeammates" ${settings.restrictTeammates ? 'checked' : ''}>
-            <span><strong>Restrict teammates</strong><small>Two women can oppose each other, but can’t be on the same team.</small></span>
+            <span><strong>${copy.restrictTeammates}</strong><small>${copy.restrictionHint}</small></span>
           </label>
         </div>
       </section>
       <section class="panel">
-        <div class="section-heading"><h2>Players</h2><span class="count">${tournament.players.length}</span></div>
+        <div class="section-heading"><h2>${copy.players}</h2><span class="count">${tournament.players.length}</span></div>
         ${tournament.players.length ? `<ul class="player-list">${tournament.players.map(renderPlayer).join('')}</ul>`
-          : '<p class="muted roster-empty">Add at least four players to make a draw.</p>'}
+          : `<p class="muted roster-empty">${copy.minimumPlayers}</p>`}
         <form class="add-player" id="add-player">
-          <input name="player" aria-label="New player name" placeholder="Player name" autocomplete="off" required>
-          <button class="button secondary">Add player</button>
+          <input name="player" aria-label="${copy.newPlayerName}" placeholder="${copy.playerName}" autocomplete="off" required>
+          <button class="button secondary">${copy.addPlayer}</button>
         </form>
         <div id="roster-feedback"></div>
       </section>
       <section class="panel booking-panel">
-        <h2>Points per match</h2>
+        <h2>${copy.pointsPerMatch}</h2>
         <div id="booking-feedback"></div>
         <div class="points-control">
-          <label>Match total<input id="match-points" data-setting="points" type="number" inputmode="numeric" min="1" step="1" placeholder="Choose points"></label>
-          ${button('Use suggestion', 'auto-points', 'plain', 'id="auto-points"')}
+          <label>${copy.matchTotal}<input id="match-points" data-setting="points" type="number" inputmode="numeric" min="1" step="1" placeholder="${copy.choosePoints}"></label>
+          ${button(copy.useSuggestion, 'auto-points', 'plain', 'id="auto-points"')}
         </div>
       </section>
     </div>
     <div class="page-actions">
       <p id="setup-error" role="alert"></p>
-      ${button('Generate fixtures', 'generate', 'primary')}
+      ${button(copy.generateFixtures, 'generate', 'primary')}
     </div>`
   updateSetupFeedback()
 }
@@ -187,11 +190,11 @@ function updateSetupFeedback() {
   const { booking, roster, draw, suggestion } = setupAnalysis()
   const rosterFeedback = main.querySelector('#roster-feedback')
   if (tournament.players.length >= 4 && !roster.capacity) {
-    rosterFeedback.innerHTML = '<p class="hint warning">With this restriction, a legal match requires at least two male players.</p>'
+    rosterFeedback.innerHTML = `<p class="hint warning">${copy.restrictionWarning}</p>`
   } else if (roster.capacity && roster.unavailable.length) {
-    const names = playerLabels(tournament.players)
-    rosterFeedback.innerHTML = `<details class="hint"><summary>${plural(roster.unavailable.length, 'partnership')} cannot be fielded</summary>
-      <p>Each of these teams would leave only women for the opposing team.</p>
+    const names = playerLabels(tournament.players, copy.unnamedPlayer)
+    rosterFeedback.innerHTML = `<details class="hint"><summary>${copy.unavailablePartnerships(roster.unavailable.length)}</summary>
+      <p>${copy.unavailableHint}</p>
       <ul>${roster.unavailable.map(pair => '<li>' + pair.map(id => escape(names.get(id))).join(' + ') + '</li>').join('')}</ul>
     </details>`
   } else {
@@ -199,23 +202,23 @@ function updateSetupFeedback() {
   }
 
   const feedback = main.querySelector('#booking-feedback')
-  const pace = `Estimate based on ${RALLY_SECONDS} seconds per rally and ${BREAK_SECONDS} seconds between rounds.`
+  const pace = copy.estimatePace(RALLY_SECONDS, BREAK_SECONDS)
   if (suggestion) {
     feedback.innerHTML = `<p class="recommendation${suggestion.recommended ? '' : ' warning'}">
       ${suggestion.recommended
-        ? '<strong>' + suggestion.recommended + ' points suggested</strong> · ' + plural(draw.rounds.length, 'round') + ' fit the booking'
-        : '<strong>The full draw exceeds the booking</strong> · ' + plural(draw.rounds.length, 'round') + ' in the draw'}
+        ? `<strong>${copy.suggestedPoints(suggestion.recommended)}</strong> · ${copy.roundsFit(draw.rounds.length)}`
+        : `<strong>${copy.drawExceedsBooking}</strong> · ${copy.roundsInDraw(draw.rounds.length)}`}
       </p>
-      <ul class="point-options" aria-label="Rounds that fit by point total">
+      <ul class="point-options" aria-label="${copy.fitByPointTotal}">
         ${suggestion.options.map(({ points, fit }) => `<li>
-          ${button('<strong>' + points + ' pts</strong><small>' + plural(fit, 'round') + ' fit</small>',
+          ${button(`<strong>${copy.shortPoints(points)}</strong><small>${copy.shortRoundsFit(fit)}</small>`,
             'pick-points', 'point-option', 'data-points="' + points + '"')}
         </li>`).join('')}
       </ul><p class="hint">${pace}</p>`
   } else {
     feedback.innerHTML = `<p class="hint">${booking
-      ? 'Add a playable roster and court count to see a suggestion.'
-      : 'Enter a booking end time later than the start time on the same day.'}</p><p class="hint">${pace}</p>`
+      ? copy.suggestionRequirements
+      : copy.sameDayBooking}</p><p class="hint">${pace}</p>`
   }
   const input = main.querySelector('#match-points')
   const points = tournament.settings.manualPoints ? tournament.settings.points : suggestion?.recommended ?? ''
@@ -224,43 +227,43 @@ function updateSetupFeedback() {
 }
 
 function progressBar(played, total) {
-  return `<div class="progress-strip"><progress value="${played}" max="${total}" aria-label="Results saved"></progress>
-    <span>${played} / ${total} results saved</span></div>`
+  return `<div class="progress-strip"><progress value="${played}" max="${total}" aria-label="${copy.resultsSaved}"></progress>
+    <span>${copy.resultCount(played, total)}</span></div>`
 }
 
 function showFixtures() {
   const current = tournament.rounds[roundIndex]
-  const names = playerLabels(tournament.players)
+  const names = playerLabels(tournament.players, copy.unnamedPlayer)
   const onBreak = restingPlayers(tournament.players, current)
   const { played, total } = resultProgress(tournament)
   const { start, overrun } = roundTiming(bookingTime(tournament.settings), Number(tournament.settings.points), roundIndex)
   const active = tournament.status === 'active'
   const lastRound = roundIndex === tournament.rounds.length - 1
-  main.innerHTML = tournamentHeading('fixtures', 'Fixtures') + `
+  main.innerHTML = tournamentHeading('fixtures', copy.fixtures) + `
     ${progressBar(played, total)}
     <section aria-labelledby="round-title">
       <div class="round-heading">
         <div>
-          <p class="eyebrow">Rotation ${current.rotation} · ${tournament.settings.points} points per match</p>
-          <h2 id="round-title" tabindex="-1">Round ${current.number} <span>· ${formatClock(start)}</span></h2>
+          <p class="eyebrow">${copy.rotationAndPoints(current.rotation, tournament.settings.points)}</p>
+          <h2 id="round-title" tabindex="-1">${copy.round(current.number)} <span>· ${formatClock(start, copy.daySuffix)}</span></h2>
         </div>
-        ${overrun ? '<span class="status overrun">Past booking end</span>' : ''}
+        ${overrun ? `<span class="status overrun">${copy.pastBookingEnd}</span>` : ''}
       </div>
       <div class="matches">${current.matches.map(match => renderMatch(match, names, active)).join('')}</div>
       <aside class="break-panel">
-        <h3>On break</h3>
+        <h3>${copy.onBreak}</h3>
         ${onBreak.length ? '<ul>' + onBreak.map(player => '<li>' + escape(names.get(player.id)) + '</li>').join('') + '</ul>'
-          : '<p>Everyone is playing</p>'}
+          : `<p>${copy.everyonePlaying}</p>`}
       </aside>
-      <nav class="round-nav" aria-label="Rounds">
-        ${button('Previous round', 'previous', 'secondary', roundIndex === 0 ? 'disabled' : '')}
+      <nav class="round-nav" aria-label="${copy.rounds}">
+        ${button(copy.previousRound, 'previous', 'secondary', roundIndex === 0 ? 'disabled' : '')}
         <span>${current.number} / ${tournament.rounds.length}</span>
-        ${button('Next round', 'next', 'secondary', lastRound ? 'disabled' : '')}
+        ${button(copy.nextRound, 'next', 'secondary', lastRound ? 'disabled' : '')}
       </nav>
     </section>
     ${active ? `<div class="page-actions fixture-actions">
-      ${button('Finish tournament', 'finish', 'secondary')}
-      ${played === total ? button('Start another rotation', 'continue', 'primary') : ''}
+      ${button(copy.finishTournament, 'finish', 'secondary')}
+      ${played === total ? button(copy.anotherRotation, 'continue', 'primary') : ''}
     </div>` : ''}`
 }
 
@@ -274,33 +277,34 @@ function renderMatch(match, names, active) {
   const team = ids => ids.map(id => '<span>' + escape(names.get(id)) + '</span>').join('')
   return `<article class="match panel" aria-labelledby="court-${match.id}">
     <div class="court-heading">
-      <h3 id="court-${match.id}">Court ${match.court}</h3>
-      <span class="status ${saved ? 'saved' : 'unplayed'}">${saved ? 'Saved' : 'Unplayed'}</span>
+      <h3 id="court-${match.id}">${copy.court(match.court)}</h3>
+      <span class="status ${saved ? 'saved' : 'unplayed'}">${saved ? copy.scoreSavedStatus : copy.unplayed}</span>
     </div>
     <div class="scoreboard">
-      <div class="team"><span class="team-tag">Team A</span>${team(a)}<strong${scoreStyle}>${saved ? score : '–'}</strong></div>
-      <span class="versus">vs</span>
-      <div class="team"><span class="team-tag">Team B</span>${team(b)}<strong${scoreStyle}>${saved ? points - score : '–'}</strong></div>
+      <div class="team"><span class="team-tag">${copy.teamA}</span>${team(a)}<strong${scoreStyle}>${saved ? score : '–'}</strong></div>
+      <span class="versus">${copy.versus}</span>
+      <div class="team"><span class="team-tag">${copy.teamB}</span>${team(b)}<strong${scoreStyle}>${saved ? points - score : '–'}</strong></div>
     </div>
     ${editing ? `<form class="score-form" data-match="${match.id}" novalidate>
       <div class="field-pair">
-        <label>Team A points<input name="score" type="text" inputmode="numeric" autocomplete="off" value="${saved ? score : ''}" aria-describedby="score-error"></label>
-        <div class="output-field"><span>Team B points</span><output aria-live="polite"${scoreStyle}>${saved ? points - score : '–'}</output></div>
+        <label>${copy.teamAPoints}<input name="score" type="text" inputmode="numeric" autocomplete="off" value="${saved ? score : ''}" aria-describedby="score-error"></label>
+        <div class="output-field"><span>${copy.teamBPoints}</span><output aria-live="polite"${scoreStyle}>${saved ? points - score : '–'}</output></div>
       </div>
-      <p class="score-hint">Enter a whole number from 0 to ${points}.</p>
+      <p class="score-hint">${copy.scoreRange(points)}</p>
       <p id="score-error" class="inline-error" role="alert"></p>
-      <div class="score-actions">${button('Cancel', 'cancel-score', 'plain')}<button class="button primary">Save score</button></div>
-    </form>` : active ? button(saved ? 'Edit score' : 'Enter score', 'edit-score', 'secondary score-button',
-      'data-id="' + match.id + '" aria-label="' + (saved ? 'Edit' : 'Enter') + ' score for court ' + match.court + '"') : ''}
+      <div class="score-actions">${button(copy.cancel, 'cancel-score', 'plain')}<button class="button primary">${copy.saveScore}</button></div>
+    </form>` : active ? button(saved ? copy.editScore : copy.enterScore, 'edit-score', 'secondary score-button',
+      `data-id="${match.id}" aria-label="${saved ? copy.editCourtScore(match.court) : copy.enterCourtScore(match.court)}"`) : ''}
   </article>`
 }
 
 function standingsTable() {
-  const names = playerLabels(tournament.players)
+  const names = playerLabels(tournament.players, copy.unnamedPlayer)
   const results = getStandings(tournament, standingsOrder)
   const columns = [
-    ['#', 'Rank'], ['Player', 'Player'], ['Pts', 'Total points', 'points'], ['Avg', 'Average points per match', 'average'],
-    ['MP', 'Matches played'], ['W', 'Wins'], ['D', 'Draws'], ['L', 'Losses'],
+    ['#', copy.rank], [copy.player, copy.player],
+    [copy.pointsAbbr, copy.totalPoints, 'points'], [copy.averageAbbr, copy.averagePerMatch, 'average'],
+    [copy.playedAbbr, copy.matchesPlayed], [copy.winsAbbr, copy.wins], [copy.drawsAbbr, copy.draws], [copy.lossesAbbr, copy.losses],
   ]
   return `<table>
     <thead><tr>${columns.map(([short, long, metric]) =>
@@ -318,34 +322,46 @@ function standingsTable() {
 
 function showStandings() {
   const { played, total } = resultProgress(tournament)
-  main.innerHTML = tournamentHeading('standings', tournament.status === 'finished' ? 'Final standings' : 'Standings') + `
+  main.innerHTML = tournamentHeading('standings', tournament.status === 'finished' ? copy.finalStandings : copy.standings) + `
     <div class="standings-toolbar">
       ${progressBar(played, total)}
-      <label class="standings-sort">Order by
+      <label class="standings-sort">${copy.orderBy}
         <select id="standings-order">
-          <option value="points">Total points</option>
-          <option value="average"${standingsOrder === 'average' ? ' selected' : ''}>Average points</option>
+          <option value="points">${copy.totalPoints}</option>
+          <option value="average"${standingsOrder === 'average' ? ' selected' : ''}>${copy.averagePoints}</option>
         </select>
       </label>
     </div>
-    <section class="table-panel" aria-label="Player standings">
+    <section class="table-panel" aria-label="${copy.standings}">
       ${standingsTable()}
     </section>
-    <p class="table-legend">Pts Total points · Avg Points per match · MP Matches played · W Wins · D Draws · L Losses</p>`
+    <p class="table-legend">${copy.tableLegend}</p>`
 }
 
 function showUnavailable(title, description) {
   main.innerHTML = `<div class="empty-state missing"><h1>${title}</h1><p>${description}</p>
-    <a class="button primary" href="#/">Back to tournaments</a></div>`
+    <a class="button primary" href="#/">${copy.backToTournaments}</a></div>`
+}
+
+function applyLanguage() {
+  copy = textFor(language)
+  dayFormatter = new Intl.DateTimeFormat(language, { dateStyle: 'medium' })
+  averageFormatter = new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  document.documentElement.lang = language
+  document.querySelector('meta[name="description"]').content = copy.description
+  languagePicker.value = language
+  translateMarkup(document, copy)
+  translateInstallPrompt(copy)
 }
 
 function render() {
-  document.title = tournament ? nameOf(tournament) + ' · Aricano' : 'Aricano · Padel Americano'
+  document.title = tournament ? nameOf(tournament) + ' · Marcocano' : brandTitle
   if (page === 'library') showLibrary()
   else if (page === 'setup') showSetup()
   else if (page === 'fixtures') showFixtures()
   else if (page === 'standings') showStandings()
-  else showUnavailable('Tournament unavailable', 'This tournament could not be found in this browser on this device.')
+  else if (page === 'storage-unavailable') showUnavailable(copy.storageUnavailable, copy.storageRequired)
+  else showUnavailable(copy.tournamentUnavailable, copy.tournamentMissing)
 }
 
 function openRoute(focus = true) {
@@ -366,7 +382,8 @@ function openRoute(focus = true) {
       window.scrollTo(0, 0)
     }
   } catch {
-    showUnavailable('Browser storage is unavailable', 'Aricano needs access to this browser’s site storage to open tournaments.')
+    page = 'storage-unavailable'
+    render()
   }
 }
 
@@ -374,14 +391,14 @@ function saveChange(change) {
   try {
     const current = store.load(tournament.id)
     if (!current || current.status !== tournament.status || !change(current)) {
-      notify('The tournament changed in another tab. This view has been refreshed.', true)
+      notify(copy.changedElsewhere, true)
       openRoute(false)
       return false
     }
     tournament = store.save(current)
     return true
   } catch {
-    notify('Your change could not be saved. Check that browser storage is available and try again.', true)
+    notify(copy.saveFailed, true)
     return false
   }
 }
@@ -405,8 +422,8 @@ function setSetting(field, value) {
   })) return
   main.querySelector('#setup-error').textContent = ''
   if (field === 'name') {
-    main.querySelector('.workspace-name').textContent = value.trim() || 'New tournament'
-    document.title = nameOf(tournament) + ' · Aricano'
+    main.querySelector('.workspace-name').textContent = value.trim() || copy.newTournament
+    document.title = nameOf(tournament) + ' · Marcocano'
   } else if (field === 'points') {
     main.querySelector('#auto-points').hidden = false
     const points = main.querySelector('#match-points')
@@ -419,13 +436,13 @@ function generate() {
   const { courts, booking, draw, suggestion } = setupAnalysis()
   const points = wholeNumber(settings.manualPoints ? settings.points : suggestion?.recommended)
   const error = main.querySelector('#setup-error')
-  if (!settings.name.trim()) error.textContent = 'Enter a tournament name.'
-  else if (!settings.date) error.textContent = 'Enter a booking date.'
-  else if (!courts) error.textContent = 'Enter a positive whole number of courts.'
-  else if (!booking) error.textContent = 'Enter a booking end time later than the start time.'
-  else if (players.length < 4 || players.some(player => !player.name.trim())) error.textContent = 'Enter names for at least four players and fill every player row.'
-  else if (!draw) error.textContent = 'The roster and teammate restriction cannot form a legal doubles match.'
-  else if (!points) error.textContent = 'Enter a positive whole number of points per match.'
+  if (!settings.name.trim()) error.textContent = copy.nameRequired
+  else if (!settings.date) error.textContent = copy.dateRequired
+  else if (!courts) error.textContent = copy.courtsRequired
+  else if (!booking) error.textContent = copy.bookingEndRequired
+  else if (players.length < 4 || players.some(player => !player.name.trim())) error.textContent = copy.playersRequired
+  else if (!draw) error.textContent = copy.drawUnavailable
+  else if (!points) error.textContent = copy.pointsRequired
   else if (saveChange(current => {
     if (JSON.stringify([current.settings, current.players]) !== JSON.stringify([settings, players])) return false
     current.status = 'active'
@@ -459,7 +476,7 @@ async function handleAction(control) {
         if (!source?.players.length) {
           showLibrary()
           main.focus()
-          notify('There are no saved players to copy from this tournament.', true)
+          notify(copy.nobodyToCopy, true)
           return
         }
         draft.players = source.players.map(({ name, gender }) => ({ id: newId(), name, gender }))
@@ -467,20 +484,20 @@ async function handleAction(control) {
       const entry = store.save(draft)
       location.hash = routeTo(entry.id, 'setup')
     } catch {
-      notify('A new draft could not be saved. Check that browser storage is available and try again.', true)
+      notify(copy.draftSaveFailed, true)
     }
   } else if (action === 'delete') {
     const entry = store.load(id)
     if (!entry) return
     const name = nameOf(entry)
-    if (!await confirmAction('Delete “' + name + '”?', 'This permanently removes the tournament and its results from this browser.', 'Delete tournament')) return
+    if (!await confirmAction(copy.confirmDelete(name), copy.deleteDetails, copy.deleteTournament)) return
     try {
       store.remove(id)
       showLibrary()
       main.focus()
-      notify('Tournament deleted.')
+      notify(copy.tournamentDeleted)
     } catch {
-      notify('The tournament could not be deleted. Try again.', true)
+      notify(copy.deleteFailed, true)
     }
   } else if (action === 'remove-player') {
     const playerId = control.closest('[data-player]').dataset.player
@@ -508,20 +525,20 @@ async function handleAction(control) {
   } else if (action === 'export-pdf') {
     const saved = store.load(tournament.id)
     if (!saved?.rounds.length) {
-      notify('Generate fixtures before exporting a PDF.', true)
+      notify(copy.fixturesBeforeExport, true)
       return
     }
     control.disabled = true
-    control.textContent = 'Preparing PDF…'
+    control.textContent = copy.preparingPdf
     try {
       const { saveTournamentPdf } = await import('./tournament-pdf.js')
-      saveTournamentPdf(saved)
-      notify('Your print sheets are ready.')
+      saveTournamentPdf(saved, language)
+      notify(copy.pdfReady)
     } catch {
-      notify('The PDF could not be created. Try again.', true)
+      notify(copy.pdfFailed, true)
     } finally {
       control.disabled = false
-      control.textContent = 'Export PDF'
+      control.textContent = copy.exportPdf
     }
   } else if (action === 'previous' || action === 'next') {
     browseRound(roundIndex + (action === 'next' ? 1 : -1))
@@ -534,9 +551,9 @@ async function handleAction(control) {
     const tournamentId = tournament.id
     const { played, total } = resultProgress(tournament)
     const detail = played < total
-      ? plural(total - played, 'unplayed match') + ' will be left out of the final standings. Saved scores will be kept.'
-      : 'All saved scores will count toward the final standings.'
-    if (!await confirmAction('Finish “' + nameOf(tournament) + '”?', detail, 'Finish tournament')) return
+      ? copy.unfinishedMatches(total - played)
+      : copy.finishedMatches
+    if (!await confirmAction(copy.confirmFinish(nameOf(tournament)), detail, copy.finishTournament)) return
     if (tournament?.id !== tournamentId) return
     if (saveChange(current => {
       current.status = 'finished'
@@ -555,7 +572,7 @@ async function handleAction(control) {
 
 main.addEventListener('click', event => {
   const control = event.target.closest('[data-action]')
-  if (control) handleAction(control).catch(() => notify('This action could not be completed. Try again.', true))
+  if (control) handleAction(control).catch(() => notify(copy.actionFailed, true))
 })
 
 main.addEventListener('change', event => {
@@ -614,7 +631,7 @@ main.addEventListener('submit', event => {
     const matchId = form.dataset.match
     const score = wholeNumber(form.elements.score.value, 0)
     if (score === null || score > tournament.settings.points) {
-      form.querySelector('#score-error').textContent = 'Enter a whole number from 0 to ' + tournament.settings.points + '.'
+      form.querySelector('#score-error').textContent = copy.scoreRange(tournament.settings.points)
       form.elements.score.setAttribute('aria-invalid', 'true')
       form.elements.score.focus()
       return
@@ -627,8 +644,27 @@ main.addEventListener('submit', event => {
       editingMatch = null
       showFixtures()
       main.querySelector('[data-id="' + matchId + '"]').focus()
-      notify('Score saved.')
+      notify(copy.scoreSaved)
     }
+  }
+})
+
+languagePicker.addEventListener('change', () => {
+  const selector = page === 'setup' ? '#add-player input' : '.score-form input'
+  const pendingValue = main.querySelector(selector)?.value
+  language = languagePicker.value
+  try {
+    localStorage.setItem(languageKey, language)
+  } catch {
+    // The chosen language still applies to the current page.
+  }
+  clearNotice()
+  applyLanguage()
+  render()
+  if (pendingValue !== undefined) {
+    const input = main.querySelector(selector)
+    input.value = pendingValue
+    input.dispatchEvent(new Event('input', { bubbles: true }))
   }
 })
 
@@ -643,8 +679,17 @@ window.addEventListener('storage', event => {
 })
 
 try {
+  const preference = localStorage.getItem(languageKey)
+  if (preference === 'en' || preference === 'de') language = preference
+} catch {
+  // Default to German even when browser storage is disabled.
+}
+
+applyLanguage()
+try {
   store = tournamentStore(window.localStorage)
   openRoute(false)
 } catch {
-  showUnavailable('Browser storage is unavailable', 'Aricano needs access to this browser’s site storage to open tournaments.')
+  page = 'storage-unavailable'
+  render()
 }

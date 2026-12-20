@@ -1,6 +1,6 @@
-# Aricano repository guide
+# Marcocano repository guide
 
-Aricano is a mobile-first padel Americano organizer. The main flow is saved tournaments, setup, fixtures, and standings. [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) describes the original product rules. Use the current code and tests for features added since that plan.
+Marcocano is a mobile-first padel Americano organizer. The main flow is saved tournaments, setup, fixtures, and standings. [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) describes the original product rules. Use the current code and tests for features added since that plan.
 
 ## Project layout
 
