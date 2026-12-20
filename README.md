@@ -20,6 +20,6 @@ Run the tournament and storage tests with `node --test` (Node.js 22 or later).
 
 ## GitHub Pages
 
-The project will be available at [mkaraula.github.io/marcocano/](https://mkaraula.github.io/marcocano/) after the GitHub repository is renamed to `marcocano`.
+Marcocano is available at [mkaraula.github.io/padel-americano-maker/](https://mkaraula.github.io/padel-americano-maker/).
 
 The Pages workflow tests the tournament logic and publishes the static files from `main`. Set the repository’s Pages publishing source to **GitHub Actions** to enable the workflow.
