@@ -26,18 +26,29 @@ export function bookingTime(settings) {
   return end > start ? { start, end, duration: end - start } : null
 }
 
-export function roundTiming(booking, points, index) {
-  const secondsPerMatch = points * RALLY_SECONDS
-  const start = booking.start + index * (secondsPerMatch + BREAK_SECONDS)
-  return { start, overrun: start + secondsPerMatch > booking.end }
+export function timedDurations(settings) {
+  const minutes = wholeNumber(settings.matchMinutes)
+  const pause = wholeNumber(settings.breakDuration, 0)
+  if (minutes === null || pause === null) return null
+  const matchSeconds = minutes * 60
+  const breakSeconds = pause * (settings.breakUnit === 'minutes' ? 60 : 1)
+  return Number.isSafeInteger(matchSeconds + breakSeconds)
+    ? { matchSeconds, breakSeconds } : null
 }
 
-export function formatClock(seconds, daySuffix = 'd') {
-  const minutes = Math.round(seconds / 60)
+export function roundTiming(booking, points, index, timing) {
+  const { matchSeconds, breakSeconds } = timing ?? { matchSeconds: points * RALLY_SECONDS, breakSeconds: BREAK_SECONDS }
+  const start = booking.start + index * (matchSeconds + breakSeconds)
+  return { start, overrun: start + matchSeconds > booking.end }
+}
+
+export function formatClock(seconds, daySuffix = 'd', exact = false) {
+  const minutes = exact ? Math.floor(seconds / 60) : Math.round(seconds / 60)
   const days = Math.floor(minutes / 1440)
   const hoursLabel = String(Math.floor(minutes / 60) % 24).padStart(2, '0')
   const minutesLabel = String(minutes % 60).padStart(2, '0')
-  return hoursLabel + ':' + minutesLabel + (days ? ' (+' + days + daySuffix + ')' : '')
+  const secondsLabel = exact && seconds % 60 ? ':' + String(seconds % 60).padStart(2, '0') : ''
+  return hoursLabel + ':' + minutesLabel + secondsLabel + (days ? ' (+' + days + daySuffix + ')' : '')
 }
 
 export function pointsSuggestion(rounds, duration) {
@@ -346,8 +357,13 @@ export function generateRotation(players, courtCount, restrictTeammates, previou
     draw = best.rounds
   }
 
+  const rounds = fixtureRounds(players, draw, previousRounds)
+  return { rounds, unavailable, partnershipCount: pairs.length }
+}
+
+function fixtureRounds(players, draw, previousRounds = []) {
   const rotation = (previousRounds.at(-1)?.rotation ?? 0) + 1
-  const rounds = draw.map((matches, index) => {
+  return draw.map((matches, index) => {
     const number = previousRounds.length + index + 1
     return {
       number,
@@ -359,7 +375,88 @@ export function generateRotation(players, courtCount, restrictTeammates, previou
       })),
     }
   })
-  return { rounds, unavailable, partnershipCount: pairs.length }
+}
+
+export function timedDrawPlan(roster, courtCount, booking, { matchSeconds, breakSeconds }) {
+  const size = roster.women.length
+  const courts = Math.min(courtCount, roster.capacity)
+  const womenCount = roster.women.filter(Boolean).length
+  if (!courts || womenCount * 2 > size) return null
+
+  const availableRounds = matchSeconds > booking.duration ? 0
+    : 1 + Math.floor((booking.duration - matchSeconds) / (matchSeconds + breakSeconds))
+  const slotsPerRound = courts * 4
+  // With identical match counts, total appearances must be divisible by four.
+  const step = size % 2 ? 4 : size % 4 ? 2 : 1
+  const maxPerPlayer = Math.min(availableRounds, Math.floor(availableRounds * slotsPerRound / size))
+  const matchesPerPlayer = Math.floor(maxPerPlayer / step) * step
+  const totalSlots = matchesPerPlayer * size
+  const roundCount = Math.ceil(totalSlots / slotsPerRound)
+  const minimumRounds = Math.ceil(step * size / slotsPerRound)
+  const finish = roundCount ? booking.start + (roundCount - 1) * (matchSeconds + breakSeconds) + matchSeconds : null
+  return { slotsPerRound, totalSlots, matchesPerPlayer, roundCount, minimumRounds, availableRounds, finish }
+}
+
+export function generateTimedDraw(players, roster, plan) {
+  const size = players.length
+  const indices = players.map((_, index) => index)
+  const women = indices.filter(index => roster.women[index])
+  const others = indices.filter(index => !roster.women[index])
+  const history = drawHistory(size, [])
+  const partners = Array.from({ length: size }, () => Array(size).fill(0))
+  const draw = []
+
+  for (let start = 0; start < plan.totalSlots; start += plan.slotsPerRound) {
+    const slots = Math.min(plan.slotsPerRound, plan.totalSlots - start)
+    // Distribute women's spots evenly across each pass through the roster. Every round has
+    // at least as many other spots, and the complete schedule uses each group's exact quota.
+    const womenSlots = Math.floor((start + slots) * women.length / size) - Math.floor(start * women.length / size)
+    const overlap = Array(size).fill(0)
+    const selectedWomen = select(women, womenSlots)
+    const selectedOthers = select(others, slots - womenSlots)
+    const teams = []
+    while (selectedWomen.length || selectedOthers.length) {
+      const first = selectedWomen.length ? selectedWomen.shift() : selectedOthers.shift()
+      selectedOthers.sort((a, b) => partners[first][a] - partners[first][b])
+      const second = selectedOthers.shift()
+      partners[first][second]++
+      partners[second][first]++
+      teams.push({ first, second })
+    }
+
+    const matches = []
+    while (teams.length) {
+      const first = teams.shift()
+      teams.sort((a, b) => opponentCost(first, a, history.opponents) - opponentCost(first, b, history.opponents))
+      const second = teams.shift()
+      history.record([first.first, first.second], [second.first, second.second], draw.length)
+      matches.push([first, second])
+    }
+    draw.push(matches)
+
+    function select(pool, count) {
+      if (!count) return []
+      const available = pool.slice()
+      const selected = []
+      while (selected.length < count) {
+        available.sort((a, b) => history.appearances[a] - history.appearances[b]
+          || overlap[a] - overlap[b] || history.lastPlayed[a] - history.lastPlayed[b])
+        const player = available.shift()
+        selected.push(player)
+        for (const candidate of indices) {
+          overlap[candidate] += partners[player][candidate] + history.opponents[player][candidate]
+        }
+      }
+      return selected
+    }
+  }
+  return fixtureRounds(players, draw)
+}
+
+export function matchScore(tournament, matchId) {
+  const saved = tournament.results[matchId]
+  if (saved === undefined) return null
+  return tournament.settings.drawMode === 'timed' ? saved : [saved, Number(tournament.settings.points) - saved]
 }
 
 export function getStandings(tournament, order = 'points') {
@@ -368,9 +465,9 @@ export function getStandings(tournament, order = 'points') {
   }]))
   for (const round of tournament.rounds) {
     for (const match of round.matches) {
-      const a = tournament.results[match.id]
-      if (a === undefined) continue
-      const b = Number(tournament.settings.points) - a
+      const score = matchScore(tournament, match.id)
+      if (!score) continue
+      const [a, b] = score
       for (const [team, score, other] of [[match.teams[0], a, b], [match.teams[1], b, a]]) {
         for (const id of team) {
           const player = statistics.get(id)
