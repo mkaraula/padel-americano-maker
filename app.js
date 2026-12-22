@@ -128,6 +128,41 @@ function showSetup() {
   const settings = tournament.settings
   main.innerHTML = tournamentHeading('setup', copy.setup) + `
     <div class="setup-grid">
+      <section class="panel booking-panel">
+        <fieldset class="play-format">
+          <legend>${copy.playFormat}</legend>
+          <div class="field-pair">
+            <label>
+              <input type="radio" name="draw-mode" data-setting="drawMode" value="rotation"${settings.drawMode === 'timed' ? '' : ' checked'}>
+              ${copy.playByPoints}
+            </label>
+            <label>
+              <input type="radio" name="draw-mode" data-setting="drawMode" value="timed"${settings.drawMode === 'timed' ? ' checked' : ''}>
+              ${copy.playByTime}
+            </label>
+          </div>
+        </fieldset>
+        <div id="rotation-settings">
+          <div id="booking-feedback"></div>
+          <div class="points-control">
+            <label>${copy.pointsPerMatch}<input id="match-points" data-setting="points" type="number" inputmode="numeric" min="1" step="1" placeholder="${copy.choosePoints}"></label>
+            ${button(copy.useSuggestion, 'auto-points', 'plain', 'id="auto-points"')}
+          </div>
+        </div>
+        <div id="timed-settings" hidden>
+          <div class="fields">
+            <label>${copy.matchMinutes}<input data-setting="matchMinutes" type="number" inputmode="numeric" min="1" step="1" value="${escape(settings.matchMinutes)}"></label>
+            <div class="field-pair">
+              <label>${copy.breakDuration}<input data-setting="breakDuration" type="number" inputmode="numeric" min="0" step="1" value="${escape(settings.breakDuration)}"></label>
+              <label>${copy.breakUnit}<select data-setting="breakUnit">
+                <option value="seconds">${copy.seconds}</option>
+                <option value="minutes"${settings.breakUnit === 'minutes' ? ' selected' : ''}>${copy.minutes}</option>
+              </select></label>
+            </div>
+          </div>
+          <div id="timed-feedback" aria-live="polite"></div>
+        </div>
+      </section>
       <section class="panel">
         <h2>${copy.tournamentDetails}</h2>
         <div class="fields">
@@ -155,35 +190,6 @@ function showSetup() {
           <button class="button secondary">${copy.addPlayer}</button>
         </form>
         <div id="roster-feedback"></div>
-      </section>
-      <section class="panel booking-panel">
-        <h2>${copy.matchFormat}</h2>
-        <div class="fields">
-          <label>${copy.drawMode}<select data-setting="drawMode">
-            <option value="rotation">${copy.fullRotation}</option>
-            <option value="timed"${settings.drawMode === 'timed' ? ' selected' : ''}>${copy.timedDraw}</option>
-          </select></label>
-        </div>
-        <div id="rotation-settings">
-          <div id="booking-feedback"></div>
-          <div class="points-control">
-            <label>${copy.pointsPerMatch}<input id="match-points" data-setting="points" type="number" inputmode="numeric" min="1" step="1" placeholder="${copy.choosePoints}"></label>
-            ${button(copy.useSuggestion, 'auto-points', 'plain', 'id="auto-points"')}
-          </div>
-        </div>
-        <div id="timed-settings" hidden>
-          <div class="fields">
-            <label>${copy.matchMinutes}<input data-setting="matchMinutes" type="number" inputmode="numeric" min="1" step="1" value="${escape(settings.matchMinutes)}"></label>
-            <div class="field-pair">
-              <label>${copy.breakDuration}<input data-setting="breakDuration" type="number" inputmode="numeric" min="0" step="1" value="${escape(settings.breakDuration)}"></label>
-              <label>${copy.breakUnit}<select data-setting="breakUnit">
-                <option value="seconds">${copy.seconds}</option>
-                <option value="minutes"${settings.breakUnit === 'minutes' ? ' selected' : ''}>${copy.minutes}</option>
-              </select></label>
-            </div>
-          </div>
-          <div id="timed-feedback" aria-live="polite"></div>
-        </div>
       </section>
     </div>
     <div class="page-actions">
