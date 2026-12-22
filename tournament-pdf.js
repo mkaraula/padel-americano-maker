@@ -1,6 +1,6 @@
 import './assets/vendor/jspdf.umd.min.js'
 import { textFor } from './i18n.js'
-import { bookingTime, formatClock, playerLabels, restingPlayers, roundTiming } from './tournament.js'
+import { bookingTime, formatClock, playerLabels, restingPlayers, roundTiming, timedDurations } from './tournament.js'
 
 const MARGIN = 12
 const WIDTH = 186
@@ -130,6 +130,9 @@ export function createTournamentPdf(tournament, language = 'en') {
   const name = cleanText(settings.name) || copy.untitledTournament
   const names = playerLabels(players, copy.unnamedPlayer)
   const booking = bookingTime(settings)
+  const timed = settings.drawMode === 'timed'
+  const durations = timed ? timedDurations(settings) : null
+  const matchFormat = timed ? copy.timedMatchLength(settings.matchMinutes) : copy.pdfPoints(settings.points)
   const title = label(name, WIDTH, 21, 2, true)
   const date = settings.date || tournament.createdAt.slice(0, 10)
   const displayDate = language === 'de' ? date.split('-').reverse().join('.') : date
@@ -150,7 +153,7 @@ export function createTournamentPdf(tournament, language = 'en') {
     print(title, MARGIN, 17)
     y = 17 + title.height + 2
     text(displayDate + '  |  ' + settings.start + '-' + settings.end + '  |  '
-      + copy.playerCount(players.length) + '  |  ' + copy.pdfPoints(settings.points), MARGIN, y)
+      + copy.playerCount(players.length) + '  |  ' + matchFormat, MARGIN, y)
     text(instructions, MARGIN, y + 5.5)
     y += 13
     contentTop = y
@@ -177,19 +180,19 @@ export function createTournamentPdf(tournament, language = 'en') {
   function roundHeader(round, timing, continued) {
     text(copy.round(round.number) + (continued ? copy.pdfContinued : ''), MARGIN, y, 12, true)
     const note = (round.rotation > 1 ? copy.pdfRotation(round.rotation) + '  |  ' : '')
-      + copy.pdfEstimate + formatClock(timing.start, copy.daySuffix) + (timing.overrun ? '  |  ' + copy.pastBookingEnd : '')
+      + (timed ? '' : copy.pdfEstimate) + formatClock(timing.start, copy.daySuffix, timed) + (timing.overrun ? '  |  ' + copy.pastBookingEnd : '')
     text(note, RIGHT, y + .5, 9, false, 'right')
     y += ROUND_HEADER
     tableHeader(FIXTURE_COLUMNS, copy.pdfFixtureColumns, [1, 4])
   }
 
   function fixturesPage() {
-    beginPage(copy.fixtures, copy.pdfFixturesInstructions(settings.points))
+    beginPage(copy.fixtures, timed ? copy.pdfTimedInstructions : copy.pdfFixturesInstructions(settings.points))
   }
 
   fixturesPage()
   rounds.forEach((round, index) => {
-    const timing = roundTiming(booking, Number(settings.points), index)
+    const timing = roundTiming(booking, Number(settings.points), index, durations)
     const resting = restingPlayers(players, round)
     const breakNote = resting.length
       ? label(copy.onBreak + '   |   ' + resting.map(player => names.get(player.id)).join(', '), WIDTH, 9, 5)

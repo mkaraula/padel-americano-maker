@@ -1,4 +1,5 @@
 export const TOURNAMENT_PREFIX = 'aricano:v1:tournament:'
+const DRAW_DEFAULTS = { drawMode: 'rotation', matchMinutes: '10', breakDuration: '90', breakUnit: 'seconds' }
 
 export function newId() {
   return crypto.randomUUID?.() ?? [...crypto.getRandomValues(new Uint8Array(16))]
@@ -14,7 +15,10 @@ export function createDraft(now = new Date()) {
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
     status: 'draft',
-    settings: { name: '', date, courts: '2', start: '18:00', end: '19:30', points: '', manualPoints: false, restrictTeammates: false },
+    settings: {
+      name: '', date, courts: '2', start: '18:00', end: '19:30', points: '', manualPoints: false, restrictTeammates: false,
+      ...DRAW_DEFAULTS,
+    },
     players: [],
     rounds: [],
     results: {},
@@ -28,6 +32,7 @@ export function tournamentStore(storage) {
     try {
       const tournament = JSON.parse(raw)
       if (tournament.version === 1 && key === TOURNAMENT_PREFIX + tournament.id) {
+        tournament.settings = { ...DRAW_DEFAULTS, ...tournament.settings }
         for (const player of tournament.players) {
           if (player.gender !== 'woman') player.gender = 'man'
         }

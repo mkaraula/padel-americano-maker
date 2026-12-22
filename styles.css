@@ -232,6 +232,7 @@ select {
 .warning { color: var(--accent); }
 .recommendation { margin-top: .7rem; }
 .recommendation strong { color: var(--accent); }
+#timed-feedback .recommendation strong { display: block; }
 .point-options { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(5.15rem, 1fr)); gap: .45rem; margin-top: .75rem; }
 .point-option { flex-direction: column; gap: .18rem; width: 100%; min-height: 3.3rem; padding-inline: .2rem; border-color: var(--line); color: var(--paper); }
 .point-option:hover { background: var(--tint); }
@@ -260,7 +261,7 @@ progress::-moz-progress-bar { border-radius: 1rem; background: var(--accent); }
 .score-button { width: 100%; margin-top: .8rem; }
 .score-form { margin-top: .82rem; }
 .score-form output { display: grid; place-items: center start; background: var(--tint); }
-.score-form input[name="score"], .score-value { color: var(--accent); }
+.score-form input, .score-value { color: var(--accent); }
 .score-hint, .inline-error { margin-top: .45rem; font-size: .875rem; }
 .score-hint { color: var(--muted); }
 .inline-error { color: var(--accent); }

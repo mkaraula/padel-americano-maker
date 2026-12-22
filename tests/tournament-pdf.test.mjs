@@ -44,3 +44,17 @@ test('German print sheets translate the fixtures and results and format the book
   assert.match(pages.at(-1), /\(ERGEBNISSE\) Tj/)
   assert.match(pages.at(-1), /\(Remis\) Tj/)
 })
+
+test('timed print sheets show the exact start times and allow independent team scores', () => {
+  const players = Array.from({ length: 4 }, (_, index) => ({ id: String(index), name: 'Player ' + index }))
+  const settings = {
+    name: 'Timed Americano', date: '2026-11-29', start: '18:00', end: '18:40',
+    drawMode: 'timed', matchMinutes: '10', breakDuration: '90', breakUnit: 'seconds',
+  }
+  const { rounds } = generateRotation(players, 1, false)
+  const doc = createTournamentPdf({ settings, players, rounds, results: {} })
+  const fixtures = doc.internal.pages[1].join('\n')
+  assert.match(fixtures, /10 minutes per match/)
+  assert.match(fixtures, /\(18:11:30\) Tj/)
+  assert.match(fixtures, /Write both team scores/)
+})

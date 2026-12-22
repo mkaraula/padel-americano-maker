@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  assessRoster, bookingTime, firstUnscoredRound, formatClock, generateRotation, getStandings,
-  pointsSuggestion, restingPlayers, resultProgress, roundTiming, wholeNumber,
+  assessRoster, bookingTime, firstUnscoredRound, formatClock, generateRotation, generateTimedDraw, getStandings,
+  pointsSuggestion, restingPlayers, resultProgress, roundTiming, timedDrawPlan, timedDurations, wholeNumber,
 } from '../tournament.js'
 import { createDraft, TOURNAMENT_PREFIX, tournamentStore } from '../storage.js'
 
@@ -18,6 +18,74 @@ test('four players cover all six partnerships once in three matches', () => {
   assert.equal(rounds.length, 3)
   assert.equal(new Set(partnerships(rounds)).size, 6)
   assert.deepEqual(generateRotation(players, 9, false).rounds, rounds)
+})
+
+test('timed draws use the maximum equal match count within court and booking limits', () => {
+  const players = roster(8)
+  const assessment = assessRoster(players, false)
+  const booking = bookingTime({ start: '18:00', end: '18:56' })
+  const timing = timedDurations({ matchMinutes: '10', breakDuration: '90', breakUnit: 'seconds' })
+
+  const oneCourt = timedDrawPlan(assessment, 1, booking, timing)
+  assert.equal(oneCourt.availableRounds, 5)
+  assert.equal(oneCourt.roundCount, 4)
+  assert.equal(oneCourt.matchesPerPlayer, 2)
+  const assigned = generateTimedDraw(players, assessment, oneCourt).flatMap(round =>
+    round.matches.flatMap(match => match.teams.flat()))
+  for (const { id } of players) assert.equal(assigned.filter(player => player === id).length, 2)
+
+  const twoCourts = timedDrawPlan(assessment, 2, booking, timing)
+  assert.equal(twoCourts.matchesPerPlayer, 5)
+  assert.equal(twoCourts.finish, booking.end)
+  assert.equal(roundTiming(booking, null, 4, timing).overrun, false)
+  assert.equal(formatClock(roundTiming(booking, null, 1, timing).start, 'd', true), '18:11:30')
+  assert.deepEqual(timedDurations({ matchMinutes: '10', breakDuration: '2', breakUnit: 'minutes' }),
+    { matchSeconds: 600, breakSeconds: 120 })
+  assert.equal(timedDurations({ matchMinutes: '10', breakDuration: '', breakUnit: 'seconds' }), null)
+})
+
+test('timed draws preserve teammate restrictions and report when equal play is impossible', () => {
+  const players = roster(9, 4)
+  const assessment = assessRoster(players, true)
+  const timing = { matchSeconds: 600, breakSeconds: 0 }
+  const short = timedDrawPlan(assessment, 2, { start: 0, duration: 2400 }, timing)
+  assert.equal(short.matchesPerPlayer, 0)
+  assert.equal(short.minimumRounds, 5)
+  const plan = timedDrawPlan(assessment, 2, { start: 0, duration: 3000 }, timing)
+  assert.equal(plan.matchesPerPlayer, 4)
+  const counts = new Map(players.map(({ id }) => [id, 0]))
+  for (const { matches } of generateTimedDraw(players, assessment, plan)) {
+    const assigned = new Set()
+    assert.ok(matches.length <= 2)
+    for (const { teams } of matches) {
+      for (const team of teams) {
+        assert.ok(team.some(id => players.find(player => player.id === id).gender === 'man'))
+        for (const id of team) {
+          assert.ok(!assigned.has(id))
+          assigned.add(id)
+          counts.set(id, counts.get(id) + 1)
+        }
+      }
+    }
+    assert.ok(Math.max(...counts.values()) - Math.min(...counts.values()) <= 1)
+  }
+  assert.deepEqual([...counts.values()], Array(players.length).fill(4))
+  assert.equal(timedDrawPlan(assessRoster(roster(9, 5), true), 2, { start: 0, duration: 3600 }, timing), null)
+})
+
+test('timed standings use both recorded scores, including zero and draws', () => {
+  const players = roster(4)
+  const assessment = assessRoster(players, false)
+  const plan = timedDrawPlan(assessment, 1, { start: 0, duration: 1200 }, { matchSeconds: 600, breakSeconds: 0 })
+  const rounds = generateTimedDraw(players, assessment, plan)
+  const [first, second] = rounds.map(round => round.matches[0])
+  const tournament = { players, settings: { drawMode: 'timed' }, rounds, results: { [first.id]: [0, 7] } }
+  for (const row of getStandings(tournament)) {
+    const won = first.teams[1].includes(row.id)
+    assert.deepEqual([row.played, row.points, row.wins, row.losses], won ? [1, 7, 1, 0] : [1, 0, 0, 1])
+  }
+  tournament.results[second.id] = [3, 3]
+  for (const row of getStandings(tournament)) assert.deepEqual([row.played, row.draws], [2, 1])
 })
 
 test('eight players on two courts cover all 28 partnerships once over seven rounds', () => {
@@ -219,6 +287,7 @@ test('versioned tournament entries survive reopening and deletion stays isolated
   second.settings.name = 'Second tournament'
   second.settings.points = '17'
   second.settings.manualPoints = true
+  for (const field of ['drawMode', 'matchMinutes', 'breakDuration', 'breakUnit']) delete second.settings[field]
   second.players = [{ id: '1', gender: '' }, { id: '2', gender: 'other' }, { id: '3', gender: 'woman' }]
   const store = tournamentStore(storage)
   store.save(first)
@@ -230,6 +299,7 @@ test('versioned tournament entries survive reopening and deletion stays isolated
   reloaded.remove(first.id)
   assert.equal(reloaded.load(first.id), null)
   assert.equal(reloaded.load(second.id).settings.points, '17')
+  assert.equal(reloaded.load(second.id).settings.drawMode, 'rotation')
   assert.deepEqual(reloaded.load(second.id).players.map(player => player.gender), ['man', 'man', 'woman'])
   assert.equal(records.get('other-app-data'), 'keep')
 })
